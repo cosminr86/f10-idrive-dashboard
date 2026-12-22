@@ -1,0 +1,317 @@
+// host test of the car page logic: CDS text in, installed image ids out. The page is driven by a plan (the values the user
+// placed with the editor); this test uses a plan of its own (test_plan.hpp) with every kind of value
+#define PLATFORM_SPORT_PAGE_LAUNCH_HPP
+namespace sport_page { static inline int launch(const char*) { return 0; } static inline bool alive(int) { return false; } }
+#define CAR_F10_PLAN "test_plan.hpp"
+#include "apps/car-f10/page/car.hpp"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <string>
+
+static int failures = 0, checks = 0;
+#define CHECK(cond) do { ++checks; if (!(cond)) { ++failures; printf("FAIL line %d: %s\n", __LINE__, #cond); } } while (0)
+
+using namespace sport_page;
+typedef GeneratedPlan Plan;
+static SportData none;
+
+static unsigned slot(const unsigned* ids, unsigned model) { return ids[model - 200]; }
+
+// the entry of the plan that shows something
+static const PlanValue& entry(unsigned shown) {
+    for (unsigned i = 0; i < unsigned(Plan::count); ++i) if (Plan::values()[i].shown == shown) return Plan::values()[i];
+    static PlanValue nothing = {};
+    return nothing;
+}
+
+// what a value shows: its figures as text ("21.5", "-3.5", "-.-" for no reading); colour is the colour set it is drawn in
+static std::string shows(const unsigned* ids, unsigned shown, int* colour = 0) {
+    const PlanValue& v = entry(shown);
+    std::string text;
+    int set = -1;
+    for (unsigned i = 0; i < v.cells; ++i) {
+        const unsigned id = slot(ids, v.first_cell + i);
+        char glyph = '?';
+        for (unsigned k = 0; k < plan_max_sets; ++k) {
+            const unsigned base = int(i) == v.point ? v.point_set[k] : v.set[k];
+            if (base && id >= base && id < base + 12) {
+                glyph = id - base < 10 ? char('0' + id - base) : id - base == 10 ? '-' : ' ';
+                set = int(k);
+            }
+        }
+        if (int(i) == v.point) text += '.';
+        text += glyph;
+    }
+    if (colour) *colour = set;
+    const size_t first = text.find_first_not_of(' ');
+    return first == std::string::npos ? "" : text.substr(first);
+}
+
+#define SHOWS(shown, want) (shows(ids, shown) == want)
+static int colour_of(const unsigned* ids, unsigned shown) { int c = -1; shows(ids, shown, &c); return c; }
+
+int main() {
+    Car car;
+    unsigned ids[max_images], blank[max_images];
+    car.blank(blank);
+    CHECK(car.first() == 200 && car.count() == 60);
+    // the battery is asked for every 30 s, not every second
+    CHECK(car.feed(2) && !strcmp(car.feed(2)->property, "sensors.battery") && car.feed(2)->interval_ms == 30000 && car.feed(2)->quiet_ms == 30000);
+    car.enter();
+    car.expire(1000);
+    // the request: the wheels, the gearbox oil and the gear (the DPF table is empty here)
+    {
+        char want[64] = {};
+        FILE* f = fopen("w", "r");
+        CHECK(f && fgets(want, sizeof want, f));
+        if (f) fclose(f);
+        unsigned long long stamp = 0;
+        unsigned mask = 0;
+        CHECK(sscanf(want, "%llu 250 %u", &stamp, &mask) == 2 && mask == (1u << sport::kTyre0 | 1u << sport::kTyre1 |
+              1u << sport::kTyre2 | 1u << sport::kTyre3 | 1u << sport::kGearboxOil | 1u << sport::kGear));
+    }
+    car.select(none, ids);
+    CHECK(slot(ids, Plan::ring) == Board::ring_image);
+    CHECK(slot(ids, Plan::lights_front) == Board::front_off);
+    CHECK(slot(ids, entry(kCabin).pill) == 9000 && slot(ids, entry(kBattery).pill) == 9001 && slot(ids, entry(kGear).pill) == 9002);
+    CHECK(memcmp(ids, blank, car.count() * sizeof(unsigned)) == 0);   // no data = installed defaults
+    // no data: dashes in the ones and the decimals, nothing else
+    CHECK(SHOWS(kCabin, "-.-") && SHOWS(kWater, "-") && SHOWS(kTireP0, "-.-") && SHOWS(kTireT0, "-") && SHOWS(kGear, "-"));
+    CHECK(SHOWS(kKm, "-") && SHOWS(kPressure, "-") && SHOWS(kExhaust, "-"));
+
+    // interior temperature: tens, ones, tenths; a minus takes a cell; a figure before the point is never left out
+    car.deliver(1, "{\"temperatureInterior\":21.5}", 2000);
+    car.select(none, ids);
+    CHECK(SHOWS(kCabin, "21.5"));
+    car.deliver(1, "{\"temperatureInterior\":-3.5}", 2100);
+    car.select(none, ids);
+    CHECK(SHOWS(kCabin, "-3.5"));
+    car.deliver(1, "{\"temperatureInterior\":90.1}", 2200);   // out of range: the last value stays, no dash
+    car.select(none, ids);
+    CHECK(SHOWS(kCabin, "-3.5"));
+    car.deliver(1, "{\"temperatureInterior\":0.4}", 2250);
+    car.select(none, ids);
+    CHECK(SHOWS(kCabin, "0.4"));
+    car.deliver(1, "{\"temperatureInterior\":-25.5}", 2260);   // minus and three figures do not fit in three cells: dashes
+    car.select(none, ids);
+    CHECK(SHOWS(kCabin, "-.-"));
+    car.deliver(1, "{\"temperatureInterior\":21.5}", 2270);
+
+    // tyres: 2.3 white, 1.9 in the second colour, none dashes
+    car.tire(0, 23, 2000);
+    car.tire(1, 19, 2000);
+    car.select(none, ids);
+    CHECK(SHOWS(kTireP0, "2.3") && colour_of(ids, kTireP0) == 0);
+    CHECK(SHOWS(kTireP1, "1.9") && colour_of(ids, kTireP1) == 1);
+    CHECK(SHOWS(kTireP2, "-.-"));
+    car.tire(1, 20, 2100);   // exactly 2.0 bar is not low
+    car.select(none, ids);
+    CHECK(SHOWS(kTireP1, "2.0") && colour_of(ids, kTireP1) == 0);
+    car.tire_temperature(0, 9, 2000);
+    car.tire_temperature(3, -4, 2000);
+    car.select(none, ids);
+    CHECK(SHOWS(kTireT0, "9") && SHOWS(kTireT3, "-4") && SHOWS(kTireT1, "-"));
+    // lights
+    car.deliver(3, "{\"headlights\":0}", 2300);
+    car.select(none, ids);
+    CHECK(slot(ids, Plan::lights_front) == Board::front_off);
+    car.deliver(3, "{\"headlights\":1}", 2400);
+    car.select(none, ids);
+    CHECK(slot(ids, Plan::lights_front) == Board::front_on && slot(ids, Plan::lights_rear) == Board::rear_on);
+
+    // G: 3.4335 m/s2 lateral (right) = 0.35 g, longitudinal -1.9614 = braking 0.20 g
+    const unsigned arm_accel = Plan::arms, arm_brake = Plan::arms + 1, arm_right = Plan::arms + 2, arm_left = Plan::arms + 3;
+    car.deliver(4, "{\"acceleration\":{\"lateral\":3.43,\"longitudinal\":-1.96}}", 2500);
+    car.select(none, ids);
+    // level 5 with its peak at 5: peak * (peak + 1) / 2 + level = 15 + 5; braking 3 -> 6 + 3
+    CHECK(slot(ids, arm_right) == Board::arms + 2 * Board::arm_set + 20);
+    CHECK(slot(ids, arm_left) == Board::arms + 3 * Board::arm_set);
+    CHECK(slot(ids, arm_brake) == Board::arms + 1 * Board::arm_set + 9);
+    CHECK(slot(ids, arm_accel) == Board::arms);
+    car.deliver(4, "garbage", 2600);
+    car.select(none, ids);
+    CHECK(slot(ids, arm_right) == Board::arms + 2 * Board::arm_set + 15);   // peak 5 stays, nothing lit
+
+    // a weaker push leaves the peak where it was: level 2, peak 5
+    car.deliver(4, "{\"acceleration\":{\"lateral\":1.4,\"longitudinal\":0}}", 2700);
+    car.select(none, ids);
+    CHECK(slot(ids, arm_right) == Board::arms + 2 * Board::arm_set + 15 + 2);
+    CHECK(slot(ids, arm_brake) == Board::arms + 1 * Board::arm_set + 6);
+    car.enter();   // peaks outlive a visit
+    car.deliver(4, "{\"acceleration\":{\"lateral\":0,\"longitudinal\":0}}", 2800);
+    car.select(none, ids);
+    CHECK(slot(ids, arm_right) == Board::arms + 2 * Board::arm_set + 15);
+
+    // expiry: the lights and doors of the moment go after 8 s, the numbers stay as they were (no dash, no blank)
+    car.expire(2400 + 9000);
+    car.select(none, ids);
+    CHECK(SHOWS(kCabin, "21.5"));
+    CHECK(slot(ids, Plan::lights_front) == Board::front_off);
+
+    // water, oil, battery and the rest of the values at the side of the car
+    car.deliver(0, "{\"temperature\":{\"engine\":90,\"oil\":98}}", 20000);
+    car.deliver(2, "{\"battery\":87}", 20000);
+    car.select(none, ids);
+    CHECK(SHOWS(kWater, "90") && SHOWS(kOil, "98") && SHOWS(kBattery, "87"));
+    CHECK(colour_of(ids, kWater) == 0 && colour_of(ids, kOil) == 0 && colour_of(ids, kBattery) == 0);
+    // gearbox oil: nothing yet, then 88 white, 49 blue, 115 red
+    CHECK(SHOWS(kGearbox, "-"));
+    car.gearbox(88, 20000);
+    car.select(none, ids);
+    CHECK(SHOWS(kGearbox, "88") && colour_of(ids, kGearbox) == 0);
+    car.gearbox(49, 20010);
+    car.select(none, ids);
+    CHECK(SHOWS(kGearbox, "49") && colour_of(ids, kGearbox) == 1);
+    car.gearbox(115, 20020);
+    car.select(none, ids);
+    CHECK(SHOWS(kGearbox, "115") && colour_of(ids, kGearbox) == 2);
+    car.gearbox(300, 20030);   // out of range: the last value (115) stays
+    car.select(none, ids);
+    CHECK(SHOWS(kGearbox, "115"));
+    car.gearbox(88, 20040);
+    // battery colours: 87 white, 74 amber (set 2), 59 red (set 1)
+    car.deliver(2, "{\"battery\":74}", 20200);
+    car.select(none, ids);
+    CHECK(SHOWS(kBattery, "74") && colour_of(ids, kBattery) == 2);
+    car.deliver(2, "{\"battery\":59}", 20300);
+    car.select(none, ids);
+    CHECK(SHOWS(kBattery, "59") && colour_of(ids, kBattery) == 1);
+    car.deliver(2, "{\"battery\":100}", 20350);
+    car.select(none, ids);
+    CHECK(SHOWS(kBattery, "100") && colour_of(ids, kBattery) == 0);
+    car.deliver(2, "{\"battery\":87}", 20400);
+    // water and oil: 90/98 white; 55 cold = blue; 105 water or 130 oil = red
+    car.select(none, ids);
+    CHECK(colour_of(ids, kWater) == 0 && colour_of(ids, kOil) == 0);
+    car.deliver(0, "{\"temperature\":{\"engine\":55,\"oil\":59}}", 20500);
+    car.select(none, ids);
+    CHECK(SHOWS(kWater, "55") && colour_of(ids, kWater) == 1 && SHOWS(kOil, "59") && colour_of(ids, kOil) == 1);
+    car.deliver(0, "{\"temperature\":{\"engine\":105,\"oil\":129}}", 20600);
+    car.select(none, ids);
+    CHECK(SHOWS(kWater, "105") && colour_of(ids, kWater) == 2 && SHOWS(kOil, "129") && colour_of(ids, kOil) == 0);
+    car.deliver(0, "{\"temperature\":{\"engine\":104,\"oil\":130}}", 20700);
+    car.select(none, ids);
+    CHECK(colour_of(ids, kWater) == 0 && SHOWS(kOil, "130") && colour_of(ids, kOil) == 2);
+    car.deliver(0, "{\"temperature\":{\"engine\":90,\"oil\":98}}", 20800);
+    car.select(none, ids);
+    CHECK(slot(ids, Plan::dpf_dot) == Board::dot_gray);                             // no DPF data yet
+    car.deliver(0, "{\"temperature\":{\"engine\":91}}", 20100);                      // oil missing: the oil keeps its last value
+    car.select(none, ids);
+    CHECK(SHOWS(kWater, "91") && SHOWS(kOil, "98"));
+    car.deliver(0, "{\"temperature\":{\"engine\":9x}}", 20150);                     // broken: nothing changes, no dashes
+    car.select(none, ids);
+    CHECK(SHOWS(kWater, "91") && SHOWS(kOil, "98"));
+    // doors: one picture per side and layout (none, front, rear, both)
+    const unsigned doors = Plan::doors;
+    CHECK(slot(ids, doors) == Board::door_images && slot(ids, doors + 1) == Board::door_images + 4);
+    CHECK(slot(ids, doors + 2) == Board::door_images + 8 && slot(ids, doors + 3) == Board::door_images + 12);
+    car.deliver(5, "{\"doors\":{\"driver\":1,\"passenger\":0,\"driverRear\":0,\"passengerRear\":0}}", 21000);
+    car.select(none, ids);
+    CHECK(slot(ids, doors) == Board::door_images + 1 && slot(ids, doors + 2) == Board::door_images + 8 + 1);
+    CHECK(slot(ids, doors + 1) == Board::door_images + 4 && slot(ids, doors + 3) == Board::door_images + 12);
+    car.deliver(5, "{\"doors\":{\"driver\":0,\"passenger\":2,\"driverRear\":1,\"passengerRear\":1}}", 21100);
+    car.select(none, ids);
+    CHECK(slot(ids, doors) == Board::door_images + 2 && slot(ids, doors + 1) == Board::door_images + 4 + 3);
+    CHECK(slot(ids, doors + 3) == Board::door_images + 12 + 3);
+    car.deliver(5, "{\"doors\":{\"driver\":0,\"passenger\":0}}", 21200);          // rear doors missing: counted closed
+    car.select(none, ids);
+    CHECK(slot(ids, doors) == Board::door_images && slot(ids, doors + 1) == Board::door_images + 4);
+    car.deliver(5, "{\"doors\":{\"driver\":1,\"passenger\":x}}", 21300);          // broken: all closed
+    car.select(none, ids);
+    CHECK(slot(ids, doors) == Board::door_images && slot(ids, doors + 2) == Board::door_images + 8);
+    car.deliver(5, "{\"doors\":{\"driver\":1,\"passenger\":0,\"driverRear\":0,\"passengerRear\":0}}", 21400);
+    car.expire(40000);                                                                 // no news for a long time: closed
+    car.select(none, ids);
+    CHECK(slot(ids, doors) == Board::door_images);
+    // the gear: a dash by default, the figure the gearbox reports (0 to 9), a dash for anything that does not fit
+    car.enter();
+    car.select(none, ids);
+    CHECK(SHOWS(kGear, "-"));
+    car.gear(6, 2000);
+    car.select(none, ids);
+    CHECK(SHOWS(kGear, "6"));
+    car.gear(0, 2100);
+    car.select(none, ids);
+    CHECK(SHOWS(kGear, "0"));
+    car.gear(12, 2200);
+    car.select(none, ids);
+    CHECK(SHOWS(kGear, "-"));
+    // the km since the regeneration: shown as they are, a dash when they do not fit in the cells
+    car.km(123, 2000);
+    car.select(none, ids);
+    CHECK(SHOWS(kKm, "123"));
+    car.km(1234, 2100);
+    car.select(none, ids);
+    CHECK(SHOWS(kKm, "-"));
+    car.km(0, 2200);
+    car.select(none, ids);
+    CHECK(SHOWS(kKm, "0"));
+
+    // the record of the reader: wheels (pressure and temperature), the DPF values, gearbox and gear reach the page
+    car.enter();
+    const uint64_t t = page_runtime::now_ms();
+    {
+        char text[256];
+        snprintf(text, sizeof text, "C1 %llu 0 18 0 123 0 250 0 19 0 %d 200 %d 400 %d 300 %d 100 48 0 6\n",
+                 (unsigned long long)(t + 500), sport::packTyre(0, 9, 3475), sport::packTyre(1, 7, 3475),
+                 sport::packTyre(2, 8, 3425), sport::packTyre(3, 8, 3450));
+        FILE* f = fopen("d", "w");
+        fputs(text, f);
+        fclose(f);
+    }
+    car.expire(t + 1000);
+    car.select(none, ids);
+    CHECK(SHOWS(kTireP0, "2.5") && SHOWS(kTireP1, "2.5") && SHOWS(kTireP2, "2.4") && SHOWS(kTireP3, "2.5"));   // 3.475 absolute: 2.5
+    CHECK(SHOWS(kTireT0, "9") && SHOWS(kTireT1, "7") && SHOWS(kTireT2, "8") && SHOWS(kTireT3, "8"));
+    CHECK(SHOWS(kKm, "123") && SHOWS(kExhaust, "250") && SHOWS(kPressure, "19"));
+    CHECK(SHOWS(kGear, "6"));
+    CHECK(SHOWS(kGearbox, "48") && colour_of(ids, kGearbox) == 1);   // 48 C, cold
+    // a pressure below the atmosphere is no pressure: the wheel keeps what it showed
+    {
+        char text[256];
+        snprintf(text, sizeof text, "C1 %llu -1 0 -1 0 -1 0 -1 0 0 %d -1 0 -1 0 -1 0 -1 0 -1 0\n", (unsigned long long)(t + 600),
+                 sport::packTyre(2, 8, 950));
+        FILE* f = fopen("d", "w");
+        fputs(text, f);
+        fclose(f);
+    }
+    car.expire(t + 1100);
+    car.select(none, ids);
+    CHECK(SHOWS(kTireP2, "2.4"));
+    car.expire(t + 5000);   // no news for a while: everything stays on the screen
+    car.select(none, ids);
+    CHECK(SHOWS(kGear, "6") && SHOWS(kGearbox, "48") && SHOWS(kKm, "123"));
+    car.expire(t + 4000000);   // and for as long as the page is loaded: the gear, the oil, the wheels, the DPF never go dark
+    car.select(none, ids);
+    CHECK(SHOWS(kGear, "6") && SHOWS(kGearbox, "48") && SHOWS(kTireP0, "2.5") && SHOWS(kExhaust, "250"));
+    // a record that is not ours, or too old for this visit, changes nothing
+    {
+        FILE* f = fopen("d", "w");
+        fputs("S2 1 2 3 4 5 6 7 8\n", f);
+        fclose(f);
+    }
+    car.enter();
+    car.expire(t + 6000);
+    car.select(none, ids);
+    CHECK(SHOWS(kGear, "6") && SHOWS(kTireP0, "2.5"));   // the last values survive a new visit
+    car.enter();
+    car.select(none, ids);
+    CHECK(slot(ids, Plan::ring) == Board::ring_image);
+    {   // the battery arrives only every 30 s: the last value stays on the screen, however long the news is missing
+        Car slow;
+        unsigned seen[max_images];
+        slow.enter();
+        slow.deliver(2, "{\"battery\":87}", 5000);
+        slow.expire(5000 + 120000);
+        slow.select(none, seen);
+        CHECK(shows(seen, kBattery) == "87");
+        slow.expire(5000 + 200000);
+        slow.select(none, seen);
+        CHECK(shows(seen, kBattery) == "87");
+    }
+    printf("%d checks, %d failures\n", checks, failures);
+    return failures != 0;
+}
+
+const sport_page::Files sport_page::files = SPORT_PAGE_FILES(".", "libCarF10.so", "w", "d", "l", "p", "r", "CAR");

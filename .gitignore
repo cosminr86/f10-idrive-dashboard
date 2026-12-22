@@ -1,0 +1,29 @@
+# private: the root password, car backups, head-unit libraries, diagnostic captures, keys
+installer/password.txt
+/backups/
+/local/
+*.pcap
+*.pcapng
+*.pem
+*.ppk
+*.key
+id_rsa*
+id_ed25519*
+known_hosts
+
+# build output and generated files
+/build/
+/editor/EDITOR.html
+*.zip
+*.log
+*.exe
+*.pdb
+
+__pycache__/
+*.pyc
+.venv/
+
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

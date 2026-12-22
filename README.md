@@ -1,0 +1,95 @@
+# F10 iDrive Dashboard
+
+A car dashboard page for the **original BMW NBT head unit** (iDrive 4): a top view of an F10 with tyre pressures and
+temperatures, open doors, lights, and engine, gearbox and DPF values that the stock menus do not show. It runs on the
+head unit itself and appears under **Vehicle information > Dashboard**.
+
+![The dashboard with sample values](docs/images/preview-doors.png)
+
+*Preview made on a PC with sample values: full screen (top) and split screen (bottom).*
+
+> **Read this first.** An unofficial, experimental hobby project. Installing it modifies your head unit and can leave it
+> unusable. You do so **at your own risk**; to the extent the law permits, the authors accept no liability.
+> It was developed for and tried on **one car only**: a 2014 BMW F10 520d (N47 diesel, ZF 8-speed automatic).
+> **Not** for NBT Evo, CIC, EntryNav or later iDrive generations. Do not operate it while driving.
+
+## What it shows
+
+| Value | Where it comes from | State |
+|---|---|---|
+| Coolant and engine oil temperature, cabin temperature, battery charge | iDrive's own car data (CDS) | used on the car |
+| Headlights and tail lights, open doors | iDrive's own car data (CDS) | the meaning of the values is assumed: anything above 0 is "on" / "open" |
+| DPF soot mass, DPF differential pressure | engine control unit (DDE), read only | verified on the car against ISTA |
+| Distance since the last regeneration, exhaust temperature before the DPF | engine control unit (DDE), read only | read on the car, not compared with ISTA |
+| Gearbox oil temperature | gearbox control unit (EGS), read only | value verified with Tool32; reading it through the head unit not verified |
+| Gear | gearbox control unit (EGS), read only | which number means which gear is not verified |
+| Tyre pressure and temperature, per wheel | tyre pressure module (RDC), read only | read with Tool32; reading through the head unit not verified; 1 bar is subtracted assuming absolute pressure |
+
+The layout-driven version in this repository has been tested on a PC and in an emulator. It has **not yet been driven in
+a car**. Reports from other cars are welcome.
+
+Behaviour:
+
+- A value stays on screen with the last reading; a dash is shown only until the first one arrives.
+- The gear is read every second and goes before everything else; gearbox oil every 3 s, DPF values every 2 s,
+  distance since regeneration every 60 s, tyres every 5 minutes.
+- In split screen only the car, the tyre pressures and the cabin temperature are shown.
+
+## Layout editor
+
+Drag the values where you want them, add free texts, pick colours and thresholds, then rebuild.
+See [docs/EDITOR.md](docs/EDITOR.md).
+
+## Getting started
+
+1. [Build](docs/BUILD.md) the app. You need the QNX SDP 6.5.0 and two libraries from your own head unit; no binaries are
+   distributed here.
+2. [Install](docs/INSTALL.md) it over an ENET cable. Your NBT needs root SSH access and two coding options.
+
+Tests run on any PC with Python, without BMW files:
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+```powershell
+python tests\run_tests.py
+```
+
+(The installer test needs a POSIX shell, on Windows the one that comes with Git.)
+
+## Safety
+
+- The app only **reads** values (UDS `0x22`). On the engine control unit it also defines and clears a temporary
+  dynamic identifier (`0x2C`), the way ISTA reads. It writes no data, flashes nothing, clears no faults and starts no
+  functions.
+- The installer writes to one folder on the head unit, `/var/opt/hmi/data/rw/Plugins/CarF10/`, after checking the car
+  and taking a backup. A startup guard disables the app if iDrive does not come up cleanly with it.
+- **Never run `shutdown` on the head unit.** It can stay stuck until the battery is disconnected. To restart, hold the
+  volume button for about 30 seconds.
+- Diagnostic captures (ISTA, Wireshark) contain your VIN. Do not attach them to issues.
+
+## Repository layout
+
+| Folder | Contents |
+|---|---|
+| `apps/car-f10/` | the app: page (C++), diagnostic reader `nbt_sport` (C++), picture and layout generator (Python) |
+| `platform/`, `tools/build/` | the shared iDrive page code and build tools from myNBT-iD4-Apps |
+| `installer/` | install, check, backup, status and uninstall over ENET |
+| `editor/` | the layout editor |
+| `tools/preview.py` | renders the screens on a PC |
+| `tests/` | PC tests |
+
+## Credits
+
+Based on **myNBT-iD4-Apps** by Kamil Bugla (Kammelleon), <https://github.com/Kammelleon>. The diagnostic reader uses the
+MOST client of **NBT-AAD** by nanaisu, <https://github.com/Sq00ky/Supra-iDrive6-Android-Auto>. Text is drawn with Saira
+Condensed by The Saira Project Authors. The car pictures were generated with AI image tools. Full notices and the list
+of changes to upstream files are in [NOTICE.md](NOTICE.md).
+
+## License
+
+Mostly **GPL-3.0-only**; the MOST client is under **PolyForm Noncommercial 1.0.0**, so the reader, and therefore the
+app as a whole, may only be used for **noncommercial purposes**. See [LICENSE.md](LICENSE.md).
+
+BMW and iDrive are trademarks of BMW AG. This project is not affiliated with or endorsed by BMW AG.

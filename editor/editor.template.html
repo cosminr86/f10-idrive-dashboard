@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dashboard layout editor</title>
+<style>
+  @font-face { font-family: Saira; font-weight: 500; src: url(__FONT_MEDIUM__) format("truetype"); }
+  @font-face { font-family: Saira; font-weight: 700; src: url(__FONT_BOLD__) format("truetype"); }
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #15181d; color: #dfe3e8; font: 14px/1.4 Segoe UI, Arial, sans-serif; }
+  header { padding: 12px 20px 4px; }
+  h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
+  p.tip { margin: 0; color: #9aa4b0; }
+  #wrap { margin: 6px 20px 0; overflow: auto; max-height: 82vh; width: fit-content; max-width: calc(100vw - 40px); }
+  #zoomer { position: relative; }
+  #stage { position: absolute; left: 0; top: 0; width: 1024px; height: 374px; transform-origin: 0 0; outline: 1px dashed #4a5260;
+           background: #07090c url(__BACKDROP__) no-repeat; overflow: hidden; touch-action: none; user-select: none; }
+  .item { position: absolute; pointer-events: none; }
+  .item img { display: block; }
+  .item .t { position: absolute; font-family: Saira, sans-serif; white-space: pre; }
+  .item.txt { font-family: Saira, sans-serif; white-space: pre; padding: 0; transform-origin: 50% 50%; }
+  .item.sel { outline: 2px solid #ff7a1a; outline-offset: 1px; z-index: 5; }
+  .item.sel.locked { outline-style: dashed; }
+  .item.hover:not(.sel) { outline: 1px solid #5a86c6; }
+  .bar { margin: 8px 20px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .bar b { color: #9aa4b0; font-weight: 500; margin-right: 4px; }
+  #props { background: #1b1f26; border: 1px solid #323945; border-radius: 8px; padding: 8px 12px; flex-direction: column; align-items: stretch; gap: 6px; }
+  #props .bar { margin: 0; }
+  #props b.title { color: #ff9a52; font-weight: 600; }
+  button, select, label.btn { background: #262b33; color: #dfe3e8; border: 1px solid #3a414c; border-radius: 6px; padding: 6px 12px;
+           font: inherit; cursor: pointer; }
+  button:hover, label.btn:hover { background: #313843; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary { background: #c8500a; border-color: #e0651a; color: #fff; font-weight: 600; }
+  button.primary:hover { background: #dd5c0e; }
+  input[type=text] { width: 220px; background: #1d2128; color: #dfe3e8; border: 1px solid #3a414c; border-radius: 4px; padding: 5px 8px; font: inherit; }
+  input[type=number] { width: 70px; background: #1d2128; color: #dfe3e8; border: 1px solid #3a414c; border-radius: 4px; padding: 3px 6px; font: inherit; }
+  table { margin: 8px 20px 24px; border-collapse: collapse; min-width: 640px; }
+  td, th { padding: 3px 12px 3px 0; text-align: left; }
+  th { color: #9aa4b0; font-weight: 500; }
+  td button { padding: 2px 8px; font-size: 12px; }
+  tr.sel td:first-child { color: #ff9a52; }
+  tr.row { cursor: pointer; }
+  tr.gone td:first-child { text-decoration: line-through; color: #77808c; }
+  tr.locked td:first-child { color: #9bb0c9; }
+  #status { color: #8fd18f; margin-left: 8px; }
+  #budget { font-weight: 600; }
+  #budget.over { color: #ff6b6b; }
+  #out { display: none; margin: 0 20px 20px; width: calc(100% - 44px); height: 120px; background: #1d2128; color: #dfe3e8; border: 1px solid #3a414c; }
+  .hint { color: #8791a0; font-size: 12px; margin: 0 20px; }
+  #info { color: #8791a0; font-size: 12px; margin: 3px 20px 0; min-height: 18px; }
+  .guide { position: absolute; background: #ff2fd0; pointer-events: none; z-index: 20; }
+  .guide.v { top: 0; width: 1px; height: 100%; } .guide.h { left: 0; height: 1px; width: 100%; }
+  #band { position: absolute; border: 1px solid #5aa0ff; background: rgba(90,160,255,.15); pointer-events: none; z-index: 19; display: none; }
+  #gridov { position: absolute; inset: 0; pointer-events: none; z-index: 18; display: none;
+            background-image: linear-gradient(to right, rgba(255,255,255,.07) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,.07) 1px, transparent 1px),
+                              linear-gradient(to right, rgba(255,255,255,.2) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,.2) 1px, transparent 1px);
+            background-size: 10px 10px, 10px 10px, 50px 50px, 50px 50px; }
+  #stage.showgrid #gridov { display: block; }
+  #align button { padding: 5px 9px; }
+  .sep { width: 1px; align-self: stretch; background: #3a414c; margin: 0 4px; }
+  .rule { display: flex; gap: 6px; align-items: center; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Arrange the values on the car</h1>
+  <p class="tip">Drag each element where you want it (or select it and use the arrow keys: 1 px, 10 px with Shift).
+     The app's built-in pills (tyres, temperatures, gear, battery, exhaust) are edited like the values you add.
+     When you are happy press <b>Save</b>, copy the file to <code>apps/car-f10/panel/layout.json</code> and rebuild. The split-screen layout stays automatic.</p>
+</header>
+<datalist id="sizes"><option value="14"><option value="18"><option value="24"><option value="32"><option value="40"><option value="48"><option value="60"><option value="80"></datalist>
+
+<div class="bar" id="top">
+  <button id="undo" title="Ctrl+Z">&#8630; Undo</button>
+  <button id="redo" title="Ctrl+Y">&#8631; Redo</button>
+  <span class="sep"></span>
+  <b>Zoom</b>
+  <button id="zout" title="zoom out">&minus;</button>
+  <button id="zauto" title="fit to the window">Auto <span id="zv"></span></button>
+  <button id="zin" title="zoom in (also Ctrl + mouse wheel)">+</button>
+  <span class="sep"></span>
+  <b>App name in the menu</b>
+  <input type="text" id="appName" maxlength="24" style="width:170px" title="shown in the Vehicle information menu and as the page title">
+  <span class="hint" style="margin:0">no accented letters, at most 24 characters</span>
+</div>
+
+<div id="wrap"><div id="zoomer"><div id="stage"><div id="gridov"></div><div id="band"></div></div></div></div>
+<div id="info"></div>
+
+<div class="bar">
+  <b>Value</b>
+  <select id="valSel"></select>
+  <button id="addVal">Add value</button>
+  <span class="hint" id="valFrom"></span>
+</div>
+<div class="bar">
+  <b>Free text</b>
+  <input type="text" id="tText" placeholder="type a text (e.g. ________ as a divider)" maxlength="40">
+  <input type="number" id="tSize" value="24" min="8" max="90" list="sizes" title="letter size in px (same unit as the figure height)"> px
+  <select id="tColor"><option value="white">white</option><option value="blue">blue</option><option value="grey">grey</option>
+    <option value="red">red</option><option value="yellow">yellow</option><option value="green">green</option></select>
+  <label><input type="checkbox" id="tBold"> bold</label>
+  <span title="rotation applies to texts only (figures are pictures and cannot be turned)">Angle <input type="number" id="tAngle" value="0" min="-180" max="180" step="5"> &deg;</span>
+  <button data-rot="-90" title="rotate 90&deg; left">&#8634; 90</button>
+  <button data-rot="90" title="rotate 90&deg; right">&#8635; 90</button>
+  <button data-rot="0" title="straight">0&deg;</button>
+  <button id="addText">Add text</button>
+  <span class="hint">with texts selected, these fields change all of them</span>
+</div>
+
+<div id="props" class="bar">
+  <div class="bar">
+    <b class="title" id="pTitle">Nothing selected</b>
+    <span class="pf hidden">Size <input type="range" id="pScale" min="50" max="200" step="5"> <span id="pScaleV">100%</span></span>
+    <span class="pa hidden">Opacity <input type="range" id="pOpacity" min="10" max="100" step="5"> <span id="pOpacityV">100%</span></span>
+    <label class="pz hidden"><input type="checkbox" id="pLock"> locked</label>
+    <span class="pz hidden">
+      <button data-z="front" title="above everything">Front</button>
+      <button data-z="up" title="one step up">&#8593;</button>
+      <button data-z="down" title="one step down">&#8595;</button>
+      <button data-z="back" title="below everything">Back</button>
+    </span>
+    <button id="dup" class="pz hidden" title="Ctrl+D">Duplicate</button>
+    <select id="dupAs" class="pv hidden" title="the value the copy shows"><option value="">copy shows the same value</option></select>
+    <button id="del" class="hidden">Delete</button>
+    <button id="orig" class="hidden" title="the pill goes back to the app's look and stays where it is">Original look</button>
+    <span class="hint" id="pHint" style="margin:0"></span>
+  </div>
+  <div class="bar pv hidden">
+    <b>Value</b>
+    <span title="change which value is shown, keeping size, colour, pill and position">Shows <select id="vMetric"></select></span>
+    <span>Digits <input type="number" id="vDigits" min="1" max="6"></span>
+    <span>Figure height <input type="number" id="vHeight" min="10" max="90" list="sizes" title="figure height in px (same unit as the text size)"> px</span>
+    <span>Colour <select id="vColor"><option value="white">white</option><option value="blue">blue</option><option value="grey">grey</option><option value="red">red</option><option value="yellow">yellow</option><option value="green">green</option></select></span>
+    <label><input type="checkbox" id="vPill"> pill (background)</label>
+    <span id="bgBox">Background opacity <input type="range" id="vBg" min="0" max="100" step="5"> <span id="vBgV">84%</span></span>
+    <button id="vName" title="add the value's name as a separate free text above it">Name as separate text</button>
+    <span title="preview in the editor only, not used by the app">Test value <input type="text" id="vTest" style="width:70px"></span>
+  </div>
+  <div class="bar pv hidden">
+    <b>Text</b>
+    <span>Text attached to the value <input type="text" id="vPrefix" style="width:190px" placeholder="(empty: value only)"></span>
+    <span>Unit <input type="text" id="vUnit" style="width:70px"></span>
+    <span>Size <input type="number" id="vTSize" min="8" max="90" list="sizes" placeholder="auto" title="empty = automatic, from the figure height"> px</span>
+    <span>Colour <select id="vTColor"><option value="default">default</option><option value="white">white</option><option value="blue">blue</option><option value="grey">grey</option><option value="red">red</option><option value="yellow">yellow</option><option value="green">green</option></select></span>
+    <label><input type="checkbox" id="vTBold"> bold</label>
+    <span>Position <select id="vTPos"><option value="beside">beside the value</option><option value="above">above</option></select></span>
+    <span>Moved x <input type="number" id="vTDx" min="-300" max="300"> y <input type="number" id="vTDy" min="-300" max="300"></span>
+  </div>
+  <div class="bar pr hidden" id="rules">
+    <b>Colour by value</b>
+    <span id="ruleList" style="display:flex;flex-wrap:wrap;gap:10px"></span>
+    <button id="addRule">+ rule</button>
+    <span class="hint" style="margin:0">the first rule that is true wins; preview it with Test value</span>
+  </div>
+</div>
+
+<div class="bar" id="align">
+  <b>Align</b>
+  <select id="alRef" title="what to align to"><option value="sel">to the selection</option><option value="page">to the page</option></select>
+  <button data-al="l" title="left edge">&#8676; Left</button>
+  <button data-al="cx" title="horizontal centre">&#8596; Centre</button>
+  <button data-al="r" title="right edge">Right &#8677;</button>
+  <button data-al="t" title="top edge">&#8613; Top</button>
+  <button data-al="cy" title="vertical centre">&#8597; Middle</button>
+  <button data-al="b" title="bottom edge">&#8615; Bottom</button>
+  <span class="sep"></span>
+  <b>Spacing</b>
+  <button data-dist="x" title="equal horizontal gaps (at least 3 elements)">Equal horizontal</button>
+  <button data-dist="y" title="equal vertical gaps (at least 3 elements)">Equal vertical</button>
+  <input type="number" id="gap" value="12" min="0" max="500" style="width:60px"> px
+  <button data-gap="x" title="set the gap between elements, left to right">Horizontal gap</button>
+  <button data-gap="y" title="set the gap between elements, top to bottom">Vertical gap</button>
+  <span class="sep"></span>
+  <button id="selAll">Select all</button>
+  <label><input type="checkbox" id="snapOn" checked> snap</label>
+  <label><input type="checkbox" id="gridOn"> grid</label>
+  <select id="gridSize" title="grid line spacing"><option value="5">5 px</option><option value="10" selected>10 px</option><option value="20">20 px</option><option value="50">50 px</option></select>
+</div>
+<p class="hint">Click an element to select it; click it again to select the one below where they overlap. Shift/Ctrl+click adds to the selection,
+  dragging on empty space selects with a rectangle, Alt = no snapping. Locked elements ignore clicks (pick them in the table). Ctrl+Z / Ctrl+Y, Ctrl+C / Ctrl+V, Ctrl+D, Del.</p>
+
+<div class="bar">
+  <b>Layouts</b>
+  <input type="text" id="lName" placeholder="new name (e.g. With DPF)" style="width:170px" maxlength="30">
+  <button id="lSave">Save layout</button>
+  <select id="lSel"></select>
+  <button id="lLoad">Load</button>
+  <button id="lDel">Delete</button>
+</div>
+<div class="bar">
+  <label class="btn">Load file<input type="file" id="load" accept=".json,application/json" hidden></label>
+  <label>Drag step <select id="grid"><option value="1">1 px</option><option value="2">2 px</option><option value="5">5 px</option><option value="10">10 px</option></select></label>
+  <button id="reset1">Default position (selected)</button>
+  <button id="resetAll">Reset everything</button>
+  <span>Images on the page: <span id="budget"></span></span>
+</div>
+<div class="bar">
+  <button class="primary" id="save">Save layout.json</button>
+  <button id="copy">Copy text</button>
+  <span id="status"></span>
+</div>
+<p class="hint">Texts cost nothing against the image limit. A value costs one image per digit (plus one for its pill); iDrive draws only 60 images
+  per page, so when the counter is full, delete something before adding more.</p>
+<textarea id="out" readonly></textarea>
+<table id="list"><thead><tr><th>Element (the last one is on top)</th><th>x</th><th>y</th><th></th></tr></thead><tbody></tbody></table>
+<script>
+const FIXED = __ITEMS__;
+const CATALOG = __VALUES__;
+const INITIAL = __INITIAL__;   // layout.json as it is in the project (or {})
+const COLORS = __COLORS__;
+const ASC = __ASCENT__, DESC = __DESCENT__, BUDGET = __BUDGET__;
+const CAPTION = "#d5dae1";
+const PAGE = {w: 1024, h: 374};
+const KEY = "f10-dashboard-editor-v1", LAYOUTS = "f10-dashboard-layouts-v1", CLIP = "f10-dashboard-clip-v1";
+const $ = id => document.getElementById(id);
+const stage = $("stage"), wrap = $("wrap"), zoomer = $("zoomer"), tbody = document.querySelector("#list tbody");
+let scale = 1, zoom = 0, group = [], selected = null, drag = null, band = null, ready = false;
+let items = [];            // in drawing order: the last one is on top
+let fixedItems = [];
+
+// The built-in pills: each is an editable value that starts out looking exactly like the pill of the app ("compact" geometry).
+// The G circle and the DPF filter are drawings and can only be moved, scaled and faded.
+const COLD_HOT = (cold, hot) => [{op: "<=", val: cold, color: "blue"}, {op: ">=", val: hot, color: "red"}];
+const OLD = {
+  tire0: {metric: "tire_fl", digits: 2, height: 44, rules: [{op: "<=", val: 1.9, color: "yellow"}]},
+  tire1: {metric: "tire_fr", digits: 2, height: 44, rules: [{op: "<=", val: 1.9, color: "yellow"}]},
+  tire2: {metric: "tire_rl", digits: 2, height: 44, rules: [{op: "<=", val: 1.9, color: "yellow"}]},
+  tire3: {metric: "tire_rr", digits: 2, height: 44, rules: [{op: "<=", val: 1.9, color: "yellow"}]},
+  cabin: {metric: "cabin_temp", height: 44, prefix: "CABIN", unit: "\u00b0C"},
+  water: {metric: "water_temp", height: 34, prefix: "WATER", unit: "\u00b0C", rules: COLD_HOT(59, 105)},
+  oil: {metric: "oil_temp", height: 34, prefix: "OIL", unit: "\u00b0C", rules: COLD_HOT(59, 130)},
+  gearbox: {metric: "gearbox_temp", height: 34, prefix: "GEARBOX", unit: "\u00b0C", rules: COLD_HOT(49, 115)},
+  gear: {metric: "gear", digits: 1, height: 34, prefix: "GEAR"},
+  battery: {metric: "battery", height: 44, prefix: "BATTERY", unit: "%",
+            rules: [{op: "<=", val: 59, color: "red"}, {op: "<=", val: 74, color: "yellow"}]},
+  exhaust: {metric: "pre_dpf_temp", height: 44, prefix: "EXHAUST", unit: "\u00b0C"},
+};
+const preset = name => Object.assign({builtin: name, compact: true, digits: 3, prefix: "", unit: "", rules: [], color: "white",
+  pill: true, opacity: 100, bg_opacity: 84, text_size: 0, text_color: "default", text_bold: false,
+  text_position: "above", text_dx: 0, text_dy: 0, example: ""}, OLD[name]);
+const INFO = Object.fromEntries(FIXED.map(f => [f.name, f]));   // label, default place and image cost of each old element
+
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+const pct = (v, dflt, lo) => Number.isFinite(v) ? clamp(Math.round(v), lo, 100) : dflt;
+const normAngle = a => ((Math.round(a) + 180) % 360 + 360) % 360 - 180;
+const step = () => +$("grid").value;
+const say = msg => { $("status").textContent = msg; setTimeout(() => { if ($("status").textContent === msg) $("status").textContent = ""; }, 6000); };
+const measureCtx = document.createElement("canvas").getContext("2d");
+function textWidth(text, size, weight) { measureCtx.font = weight + " " + size + "px Saira"; return measureCtx.measureText(text).width; }
+// the visible height of a capital or a figure above its baseline
+function rise(text, size, weight) { measureCtx.font = weight + " " + size + "px Saira"; return measureCtx.measureText(text).actualBoundingBoxAscent; }
+
+// ---- geometry of the items
+function dims(it) {
+  if (it.kind === "fixed") return {w: Math.round(it.w0 * it.scale), h: Math.round(it.h0 * it.scale)};
+  if (it.kind === "value") return {w: it.w, h: it.h};
+  return {w: it.el.offsetWidth, h: (ASC + DESC) * it.size};
+}
+// the box an element covers on the page (a turned text: the box around the turned one)
+function rect(it) {
+  const d = dims(it);
+  if (it.kind !== "text") return {l: it.x, t: it.y, r: it.x + d.w, b: it.y + d.h};
+  const cx = it.x + d.w / 2, top = it.y - ASC * it.size, cy = top + d.h / 2, a = it.angle * Math.PI / 180;
+  const hw = Math.abs(Math.cos(a)) * d.w / 2 + Math.abs(Math.sin(a)) * d.h / 2, hh = Math.abs(Math.sin(a)) * d.w / 2 + Math.abs(Math.cos(a)) * d.h / 2;
+  return {l: cx - hw, t: cy - hh, r: cx + hw, b: cy + hh};
+}
+const area = it => { const r = rect(it); return (r.r - r.l) * (r.b - r.t); };
+function bbox(list) {
+  const rs = list.map(rect);
+  return {l: Math.min(...rs.map(r => r.l)), t: Math.min(...rs.map(r => r.t)), r: Math.max(...rs.map(r => r.r)), b: Math.max(...rs.map(r => r.b))};
+}
+function place(it) {
+  it.x = Math.round(it.x); it.y = Math.round(it.y);
+  const r = rect(it);   // keep the whole box inside the page
+  const fix = (lo, hi, max) => lo < 0 ? Math.ceil(-lo) : hi > max ? -Math.ceil(hi - max) : 0;
+  it.x += fix(r.l, r.r, PAGE.w); it.y += fix(r.t, r.b, PAGE.h);
+  it.el.style.left = it.x + "px";
+  it.el.style.top = (it.kind === "text" ? it.y - ASC * it.size : it.y) + "px";
+  it.inX.value = it.x; it.inY.value = it.y;
+}
+function addSpan(parent, text, size, weight, color, left, baseline, width) {
+  const s = document.createElement("div"); s.className = "t"; s.textContent = text;
+  s.style.cssText = "left:" + left + "px;top:" + (baseline - ASC * size) + "px;font-size:" + size + "px;font-weight:" + weight +
+                    ";line-height:" + ((ASC + DESC) * size) + "px;color:" + color + (width ? ";width:" + width + "px;text-align:center" : "");
+  parent.appendChild(s); return s;
+}
+function ruleColor(it) {
+  const v = parseFloat(it.test || it.sample);
+  if (!Number.isFinite(v)) return null;
+  for (const r of it.rules) if (r.op === ">=" ? v >= r.val : v <= r.val) return r.color;
+  return null;
+}
+function refreshRow(it) {
+  it.row.children[0].textContent = (it.locked ? "\u{1F512} " : "") + it.label;
+  it.row.classList.toggle("locked", it.locked);
+  it.el.classList.toggle("locked", it.locked);
+  it.lk.textContent = it.locked ? "Unlock" : "Lock";
+}
+// a value: [text] [digit cells] [unit], in a pill or on its own; the digits are images of the page, the texts are drawn in the car.
+function renderValue(it) {
+  const H = it.height, cw = Math.round(H * 0.55), pw = Math.round(H * 0.23), small = it.compact;
+  const padX = it.pill ? Math.round(H * 0.32) : 0, padY = it.pill ? Math.round(H * (small ? 0.23 : 0.22)) : 0;
+  const ps = it.textSize || (small ? Math.max(8, Math.round(H * 0.32)) : Math.max(11, Math.round(H * 0.4)));
+  const us = it.textSize || (small ? Math.max(9, Math.round(H * 0.41)) : Math.max(12, Math.round(H * 0.45)));
+  const gap = Math.round(H * 0.18), tw = it.textBold ? 700 : 500;
+  const tcolor = it.textColor === "default" ? CAPTION : COLORS[it.textColor];
+  const above = it.textPos === "above" && it.prefix;
+  const capH = !above ? 0 : small ? Math.round(rise("E", ps, tw)) : Math.round(ps * 1.05);
+  const capGap = above ? Math.round(H * (small ? 0.18 : 0.08)) : 0;
+  const bodyH = small ? Math.round(rise("0", H, 700)) : H;   // the old pills are as tall as the figures are seen
+  const base = padY + capH + capGap + bodyH - (small ? 0 : Math.max(2, Math.round(H * 4 / 44)));
+  const wp = it.prefix ? textWidth(it.prefix, ps, tw) : 0, wu = it.unit ? textWidth(it.unit, us, tw) : 0;
+  const n = it.digits, dec = it.decimals;
+  const row = (wp && !above ? Math.ceil(wp) + gap : 0) + n * cw + (dec > 0 ? pw : 0) + (wu ? gap + Math.ceil(wu) : 0);
+  const content = above ? Math.max(row, Math.ceil(wp)) : row;
+  it.el.innerHTML = "";
+  let x = padX + (small ? Math.floor((content - row) / 2) : 0);   // the old pills centre their row
+  if (wp && !above) { addSpan(it.el, it.prefix, ps, tw, tcolor, x + it.tdx, base + it.tdy); x += Math.ceil(wp) + gap; }
+  const chars = (it.test || it.sample).replace(".", "").split("");
+  const cells = Array(n).fill(" "); for (let i = 0; i < Math.min(n, chars.length); i++) cells[n - 1 - i] = chars[chars.length - 1 - i];
+  const color = COLORS[ruleColor(it) || it.color];
+  for (let i = 0; i < n; i++)
+    addSpan(it.el, cells[i], H, 700, color, x + i * cw + (dec > 0 && i >= n - dec ? pw : 0), base, cw);
+  if (dec > 0) addSpan(it.el, ".", H, 700, color, x + (n - dec) * cw, base, pw);
+  x += n * cw + (dec > 0 ? pw : 0);
+  if (wu) { x += gap; addSpan(it.el, it.unit, us, tw, tcolor, x, base); }
+  if (above) addSpan(it.el, it.prefix, ps, tw, tcolor, padX + (small ? Math.floor((content - wp) / 2) : 0) + it.tdx, padY + capH + it.tdy);
+  it.w = padX * 2 + content; it.h = padY * 2 + capH + capGap + bodyH;
+  it.el.style.width = it.w + "px"; it.el.style.height = it.h + "px";
+  it.el.style.background = it.pill ? "rgba(7,9,12," + it.bgOpacity / 100 + ")" : "none";
+  it.el.style.borderRadius = it.pill ? Math.round(it.h / 2) + "px" : "0";
+  it.el.style.opacity = it.opacity / 100;
+  it.label = it.builtin ? INFO[it.builtin].label + (isPlain(it) ? "" : " (changed)") : "Value: " + it.name; refreshRow(it);
+}
+function paintText(it) {
+  const h = (ASC + DESC) * it.size;
+  it.el.textContent = it.text;
+  Object.assign(it.el.style, {fontSize: it.size + "px", lineHeight: h + "px", height: h + "px", color: COLORS[it.color],
+    fontWeight: it.bold ? 700 : 500, opacity: it.opacity / 100, transform: it.angle ? "rotate(" + it.angle + "deg)" : "none"});
+  it.label = "Text: " + it.text; refreshRow(it);
+}
+function paintFixed(it) {
+  const d = dims(it);
+  it.img.width = d.w; it.img.height = d.h;
+  it.el.style.width = d.w + "px"; it.el.style.height = d.h + "px";
+  it.el.style.opacity = it.opacity / 100;
+  it.label = it.baseLabel; refreshRow(it);
+}
+function refresh(it) { if (it.kind === "value") renderValue(it); else if (it.kind === "fixed") paintFixed(it); else paintText(it); place(it); }
+
+// ---- budget, state, history
+function cost(it) {
+  if (it.removed || it.kind === "text") return 0;
+  if (it.kind !== "value") return it.cost;
+  if (!it.builtin) return it.digits + (it.pill ? 1 : 0);
+  return INFO[it.builtin].cost + it.digits - preset(it.builtin).digits - (it.pill || it.builtin === "gear" ? 0 : 1);
+}
+function budget() {
+  const used = items.reduce((n, i) => n + cost(i), 0) + (BUDGET - FIXED.reduce((n, f) => n + f.cost, 0));   // + what the page has besides these (doors, lights, background)
+  $("budget").textContent = used + " / " + BUDGET;
+  $("budget").classList.toggle("over", used > BUDGET);
+  $("save").disabled = used > BUDGET;
+  return used;
+}
+const VALUE_KEYS = it => ({builtin: it.builtin, compact: it.compact || undefined, metric: it.metric, x: it.x, y: it.y, digits: it.digits, height: it.height, pill: it.pill, prefix: it.prefix,
+  unit: it.unit, color: it.color, opacity: it.opacity, bg_opacity: it.bgOpacity, text_size: it.textSize, text_color: it.textColor,
+  text_bold: it.textBold, text_position: it.textPos, text_dx: it.tdx, text_dy: it.tdy, rules: it.rules.map(r => ({...r})), example: it.test, locked: it.locked});
+const TEXT_KEYS = it => ({text: it.text, x: it.x, y: it.y, size: it.size, color: it.color, bold: it.bold, opacity: it.opacity, angle: it.angle, locked: it.locked});
+const STYLE = ["metric", "digits", "height", "pill", "prefix", "unit", "color", "bg_opacity", "text_size",
+               "text_color", "text_bold", "text_position", "text_dx", "text_dy", "rules", "example"];
+const isPlain = it => { const now = VALUE_KEYS(it), was = preset(it.builtin); return STYLE.every(k => JSON.stringify(now[k]) === JSON.stringify(was[k])); };
+const cleanName = s => { s = String(s || "").replace(/[^\p{L}\p{N} .\-&()+]/gu, "").trim().slice(0, 24); return s || "Dashboard"; };
+// the whole state is what goes in layout.json: the browser's memory, the saved layouts and the history all use this
+function state() {
+  const o = {app_name: cleanName($("appName").value)}, values = [], texts = [], order = [], gone = [];
+  for (const it of items) {
+    if (it.kind === "fixed") { o[it.name] = {x: it.x, y: it.y, scale: it.scale, opacity: it.opacity, locked: it.locked}; if (it.removed) gone.push(it.name); order.push("fix:" + it.name); }
+    else if (it.builtin) {
+      o[it.builtin] = {x: it.x, y: it.y, scale: 1, opacity: it.opacity, locked: it.locked};
+      if (it.removed || isPlain(it)) { if (it.removed) gone.push(it.builtin); order.push("fix:" + it.builtin); }
+      else { gone.push(it.builtin); order.push("val:" + values.length); values.push(VALUE_KEYS(it)); }
+    }
+    else if (it.kind === "value") { order.push("val:" + values.length); values.push(VALUE_KEYS(it)); }
+    else { order.push("txt:" + texts.length); texts.push(TEXT_KEYS(it)); }
+  }
+  return Object.assign(o, {texts: texts, values: values, removed: gone, order: order});
+}
+let hist = [], hi = -1, lastSoft = 0;
+function save(soft) {
+  if (!ready) return;
+  const s = JSON.stringify(state());
+  localStorage.setItem(KEY, s); budget();
+  if (hist[hi] === s) return;
+  const now = Date.now();
+  if (soft && lastSoft && now - lastSoft < 900 && hi > 0) hist[hi] = s;   // typing or a slider: one step in the history
+  else { hist.length = hi + 1; hist.push(s); hi++; if (hist.length > 150) { hist.shift(); hi--; } }
+  lastSoft = soft ? now : 0; syncHistory();
+}
+function syncHistory() { $("undo").disabled = hi <= 0; $("redo").disabled = hi >= hist.length - 1; }
+function jump(to) {
+  if (to < 0 || to >= hist.length) return;
+  hi = to; lastSoft = 0; restore(JSON.parse(hist[hi])); localStorage.setItem(KEY, hist[hi]); budget(); syncHistory();
+}
+$("undo").onclick = () => jump(hi - 1); $("redo").onclick = () => jump(hi + 1);
+
+// ---- the panel of the chosen items
+const inGroup = kind => group.filter(g => g.kind === kind && !g.removed);
+function showProps() {
+  for (const el of document.querySelectorAll(".pf, .pv, .pa, .pz, .pr, #del, #orig")) el.classList.add("hidden");
+  $("pHint").textContent = "";
+  if (!group.length) { $("pTitle").textContent = "Nothing selected"; $("pHint").textContent = "pick an element on the car or in the table"; return; }
+  const fx = inGroup("fixed"), vs = inGroup("value"), ts = inGroup("text");
+  $("pTitle").textContent = group.length === 1 ? (ts.length ? "Text selected" : group[0].label) : group.length + " elements selected";
+  for (const el of document.querySelectorAll(".pa, .pz, #del")) el.classList.remove("hidden");
+  const first = group[0];
+  $("pOpacity").value = first.opacity; $("pOpacityV").textContent = first.opacity + "%";
+  $("pLock").checked = group.every(g => g.locked);
+  if (fx.length) {
+    for (const el of document.querySelectorAll(".pf")) el.classList.remove("hidden");
+    $("pScale").value = Math.round(fx[0].scale * 100); $("pScaleV").textContent = Math.round(fx[0].scale * 100) + "%";
+  }
+  if (vs.length) {
+    for (const el of document.querySelectorAll(".pv")) el.classList.remove("hidden");
+    const it = vs[0];
+    $("vMetric").value = it.metric;
+    $("vPrefix").value = it.prefix; $("vUnit").value = it.unit; $("vDigits").value = it.digits; $("vHeight").value = it.height;
+    $("vColor").value = it.color; $("vPill").checked = it.pill; $("vBg").value = it.bgOpacity; $("vBgV").textContent = it.bgOpacity + "%";
+    $("vTSize").value = it.textSize || ""; $("vTColor").value = it.textColor; $("vTBold").checked = it.textBold;
+    $("vTPos").value = it.textPos; $("vTDx").value = it.tdx; $("vTDy").value = it.tdy; $("vTest").value = it.test;
+    $("bgBox").classList.toggle("hidden", !it.pill);
+    if (vs.some(v => v.builtin && !isPlain(v))) $("orig").classList.remove("hidden");
+    if (group.length === 1) { $("pHint").textContent = "source: " + it.source; $("rules").classList.remove("hidden"); showRules(it); }
+  }
+  if (fx.length && group.length === 1) $("pHint").textContent = "drawing: only position, size and opacity can be changed";
+  if (ts.length) {
+    const t = ts[0];
+    $("tText").value = t.text; $("tSize").value = t.size; $("tColor").value = t.color; $("tBold").checked = t.bold; $("tAngle").value = t.angle;
+  }
+}
+// `group` holds every chosen element; `selected` is the one element when exactly one is chosen
+function setGroup(list) {
+  group = list.filter((x, i) => list.indexOf(x) === i);
+  selected = group.length === 1 ? group[0] : null;
+  for (const o of items) { const on = group.includes(o); o.el.classList.toggle("sel", on); o.row.classList.toggle("sel", on); }
+  showProps();
+}
+const select = it => setGroup(it ? [it] : []);
+const toggle = it => setGroup(group.includes(it) ? group.filter(g => g !== it) : group.concat(it));
+
+$("pScale").addEventListener("input", () => { for (const it of inGroup("fixed")) { it.scale = +$("pScale").value / 100; refresh(it); } $("pScaleV").textContent = $("pScale").value + "%"; save(true); });
+$("pOpacity").addEventListener("input", () => { for (const it of group) { it.opacity = +$("pOpacity").value; refresh(it); } $("pOpacityV").textContent = $("pOpacity").value + "%"; save(true); });
+$("pLock").onchange = () => { for (const it of group) { it.locked = $("pLock").checked; refreshRow(it); } save(); };
+const num = (id, lo, hi, dflt) => clamp(Math.round(+$(id).value) || dflt, lo, hi);
+const valueFields = {
+  vPrefix: it => { it.prefix = $("vPrefix").value; }, vUnit: it => { it.unit = $("vUnit").value; },
+  vDigits: it => { it.digits = num("vDigits", 1, 6, 1); }, vHeight: it => { it.height = num("vHeight", 10, 90, it.height); },
+  vColor: it => { it.color = $("vColor").value; }, vPill: it => { it.pill = $("vPill").checked; $("bgBox").classList.toggle("hidden", !it.pill); },
+  vBg: it => { it.bgOpacity = +$("vBg").value; $("vBgV").textContent = it.bgOpacity + "%"; },
+  vTSize: it => { const n = Math.round(+$("vTSize").value); it.textSize = n ? clamp(n, 8, 90) : 0; }, vTColor: it => { it.textColor = $("vTColor").value; },
+  vTBold: it => { it.textBold = $("vTBold").checked; }, vTPos: it => { it.textPos = $("vTPos").value; },
+  vTDx: it => { it.tdx = clamp(Math.round(+$("vTDx").value) || 0, -300, 300); }, vTDy: it => { it.tdy = clamp(Math.round(+$("vTDy").value) || 0, -300, 300); },
+  vTest: it => { it.test = $("vTest").value.trim().slice(0, 8).replace(/[^0-9.\-]/g, ""); },
+};
+for (const [id, apply] of Object.entries(valueFields))
+  $(id).addEventListener("input", () => { const vs = inGroup("value"); if (!vs.length) return; for (const it of vs) { apply(it); refresh(it); } save(true); });
+
+// color rules of a value: when it is above or below a figure, the digits take another colour
+function showRules(it) {
+  const list = $("ruleList"); list.innerHTML = "";
+  it.rules.forEach((r, i) => {
+    const row = document.createElement("span"); row.className = "rule";
+    const op = document.createElement("select"); op.innerHTML = '<option value=">=">when &ge;</option><option value="<=">when &le;</option>'; op.value = r.op;
+    const val = document.createElement("input"); val.type = "number"; val.value = r.val; val.step = "any";
+    const col = document.createElement("select"); col.innerHTML = Object.keys(COLORS).map(c => "<option>" + c + "</option>").join(""); col.value = r.color;
+    const del = document.createElement("button"); del.textContent = "\u00d7";
+    op.onchange = () => { r.op = op.value; refresh(it); save(); };
+    val.oninput = () => { r.val = Number.isFinite(+val.value) && val.value !== "" ? +val.value : 0; refresh(it); save(true); };
+    col.onchange = () => { r.color = col.value; refresh(it); save(); };
+    del.onclick = () => { it.rules.splice(i, 1); refresh(it); showRules(it); save(); };
+    row.append(op, val, col, del); list.appendChild(row);
+  });
+  $("addRule").disabled = it.rules.length >= 3;
+}
+$("addRule").onclick = () => { if (!selected || selected.kind !== "value" || selected.rules.length >= 3) return;
+  selected.rules.push({op: ">=", val: 100, color: "red"}); refresh(selected); showRules(selected); save(); };
+
+// ---- items
+function setRemoved(it, flag) {
+  it.removed = flag; it.el.style.display = flag ? "none" : ""; it.row.classList.toggle("gone", flag); it.btn.textContent = flag ? "Restore" : "Delete";
+}
+function remove(it) {
+  const stays = it.kind === "fixed" || it.builtin;   // a built-in element keeps its row, to be brought back
+  if (stays) setRemoved(it, !it.removed);
+  else { items.splice(items.indexOf(it), 1); it.el.remove(); it.row.remove(); }
+  if (group.includes(it) && !stays) setGroup(group.filter(g => g !== it));
+  save();
+}
+function wire(it) {   // the row of the table and the element on the stage
+  const row = it.row;
+  row.className = "row";
+  row.innerHTML = "<td></td><td><input type=number></td><td><input type=number></td><td><button class=lk></button> <button class=rm>Delete</button></td>";
+  it.inX = row.children[1].firstChild; it.inY = row.children[2].firstChild; it.lk = row.querySelector(".lk"); it.btn = row.querySelector(".rm");
+  row.addEventListener("click", ev => { if (ev.target.tagName === "BUTTON" || ev.target.tagName === "INPUT") return; if (ev.shiftKey || ev.ctrlKey || ev.metaKey) toggle(it); else select(it); });
+  it.btn.addEventListener("click", () => remove(it));
+  it.lk.addEventListener("click", () => { it.locked = !it.locked; refreshRow(it); showProps(); save(); });
+  for (const [inp, axis] of [[it.inX, "x"], [it.inY, "y"]])
+    inp.addEventListener("change", () => { it[axis] = +inp.value; place(it); save(); });
+  tbody.appendChild(row); stage.appendChild(it.el);
+}
+function makeFixed(f) {
+  const el = document.createElement("div"); el.className = "item"; el.title = f.label;
+  const img = document.createElement("img"); img.src = f.img; img.draggable = false; el.appendChild(img);
+  const it = Object.assign({}, f, {kind: "fixed", removed: false, locked: false, scale: 1, opacity: 100, w0: f.w, h0: f.h, baseLabel: f.label,
+                                   row: document.createElement("tr"), el, img});
+  wire(it); return it;
+}
+function addValue(v) {   // v: an entry of "values" (the format of layout.json)
+  const c = CATALOG.find(m => m.id === v.metric); if (!c || !Number.isFinite(v.x) || !Number.isFinite(v.y)) return null;
+  const it = {kind: "value", builtin: OLD[v.builtin] ? v.builtin : undefined, compact: !!v.compact, removed: false, metric: c.id, name: c.label, source: c.source, decimals: c.decimals, sample: c.sample, locked: !!v.locked,
+              digits: clamp(Math.round(v.digits || c.digits), 1, 6), height: Number.isFinite(v.height) ? clamp(Math.round(v.height), 10, 90) : 32, pill: !!v.pill,
+              prefix: typeof v.prefix === "string" ? v.prefix : "", unit: typeof v.unit === "string" ? v.unit : c.unit,
+              color: COLORS[v.color] ? v.color : "white", opacity: pct(v.opacity, 100, 10), bgOpacity: pct(v.bg_opacity, 84, 0),
+              textSize: Number.isFinite(v.text_size) && v.text_size >= 8 ? clamp(Math.round(v.text_size), 8, 90) : 0,
+              textColor: v.text_color === "default" || COLORS[v.text_color] ? v.text_color : "default", textBold: !!v.text_bold,
+              textPos: v.text_position === "above" ? "above" : "beside",
+              tdx: clamp(Math.round(v.text_dx) || 0, -300, 300), tdy: clamp(Math.round(v.text_dy) || 0, -300, 300),
+              rules: (Array.isArray(v.rules) ? v.rules : []).filter(r => r && (r.op === ">=" || r.op === "<=") && Number.isFinite(r.val) && COLORS[r.color])
+                       .slice(0, 3).map(r => ({op: r.op, val: r.val, color: r.color})),
+              test: typeof v.example === "string" ? v.example.replace(/[^0-9.\-]/g, "").slice(0, 8) : "",
+              x: v.x, y: v.y, w: 10, h: 10, label: "", row: document.createElement("tr"), el: document.createElement("div")};
+  it.el.className = "item"; it.el.title = c.label;
+  wire(it); renderValue(it); place(it); return it;
+}
+function addText(t) {
+  if (typeof t.text !== "string" || !t.text || !COLORS[t.color] || !Number.isFinite(t.x) || !Number.isFinite(t.y)) return null;
+  const it = {kind: "text", text: t.text.slice(0, 40), x: t.x, y: t.y, size: Number.isFinite(t.size) ? clamp(Math.round(t.size), 8, 90) : 24, color: t.color,
+              bold: !!t.bold, opacity: pct(t.opacity, 100, 10), angle: Number.isFinite(t.angle) ? normAngle(t.angle) : 0, locked: !!t.locked,
+              row: document.createElement("tr"), el: document.createElement("div")};
+  it.el.className = "item txt";
+  wire(it); paintText(it); place(it); return it;
+}
+
+// put the whole state on the stage (used at start, by undo, by layouts and by the file loader)
+function restore(o) {
+  const was = ready; ready = false;
+  for (const it of items) if (it.kind !== "fixed") { it.el.remove(); it.row.remove(); }
+  const gone = Array.isArray(o.removed) ? o.removed : [];
+  for (const it of fixedItems) {
+    const p = o[it.name] && typeof o[it.name] === "object" ? o[it.name] : {};
+    it.x = Number.isFinite(p.x) ? p.x : it.dx; it.y = Number.isFinite(p.y) ? p.y : it.dy;
+    it.scale = Number.isFinite(p.scale) ? clamp(p.scale, 0.5, 2) : 1; it.opacity = pct(p.opacity, 100, 10); it.locked = !!p.locked;
+    setRemoved(it, gone.includes(it.name)); paintFixed(it); place(it);
+  }
+  const saved = Array.isArray(o.values) ? o.values.filter(v => v && typeof v === "object") : [];
+  const old = Object.keys(OLD).filter(name => INFO[name]).map(name => {
+    const p = o[name] && typeof o[name] === "object" ? o[name] : {}, changed = saved.find(v => v.builtin === name);
+    const at = {x: Number.isFinite(p.x) ? p.x : INFO[name].dx, y: Number.isFinite(p.y) ? p.y : INFO[name].dy};
+    const base = preset(name);
+    if (Number.isFinite(p.scale)) base.height = Math.round(base.height * clamp(p.scale, 0.5, 2));   // the size slider
+    const it = addValue(changed || Object.assign(base, at, {opacity: p.opacity, locked: p.locked}));
+    setRemoved(it, !changed && gone.includes(name));
+    return it;
+  });
+  const values = saved.map(v => OLD[v.builtin] ? old.find(it => it.builtin === v.builtin) : addValue(v));
+  const texts = (Array.isArray(o.texts) ? o.texts : []).map(addText);
+  const byKey = {};
+  [...fixedItems].forEach(f => byKey["fix:" + f.name] = f);
+  old.forEach(it => byKey["fix:" + it.builtin] = it);
+  values.forEach((it, i) => { if (it) byKey["val:" + i] = it; }); texts.forEach((it, i) => { if (it) byKey["txt:" + i] = it; });
+  const first = (Array.isArray(o.order) ? o.order : []).map(k => byKey[k]).filter(Boolean);
+  const every = [...fixedItems, ...old, ...values.filter(it => it && !it.builtin), ...texts.filter(Boolean)];
+  items = first.filter((it, i) => first.indexOf(it) === i).concat(every.filter(it => !first.includes(it)));
+  applyOrder();
+  $("appName").value = o.app_name ? cleanName(o.app_name) : "Dashboard";
+  setGroup([]); ready = was;
+}
+function applyOrder() { for (const it of items) { stage.appendChild(it.el); tbody.appendChild(it.row); } }
+
+// the name of a value is a text of its own, placed above the value (a value holds only the figures and the unit)
+function nameOf(metric) { const c = CATALOG.find(m => m.id === metric); return c ? c.prefix.replace(/:\s*$/, "") : ""; }
+$("vName").onclick = () => {
+  if (!selected || selected.kind !== "value") return;
+  const t = addText({text: nameOf(selected.metric), x: selected.x, y: selected.y - 4, size: 18, color: "white", bold: false});
+  if (t) { items.push(t); select(t); save(); say("The name is now a separate text: move it as you like."); }
+};
+
+// ---- values dropdown, texts
+for (const c of CATALOG) for (const id of ["valSel", "vMetric", "dupAs"]) { const op = document.createElement("option"); op.value = c.id; op.textContent = c.label; $(id).appendChild(op); }
+function showFrom() { const c = CATALOG.find(v => v.id === $("valSel").value); $("valFrom").textContent = c ? "source: " + c.source : ""; }
+$("valSel").onchange = showFrom;
+$("addVal").onclick = () => {
+  const c = CATALOG.find(v => v.id === $("valSel").value); if (!c) return;
+  const it = addValue({metric: c.id, x: 640, y: 250}); items.push(it); select(it); save();
+  say(budget() > BUDGET ? "Careful: over the image limit. Delete something or use fewer digits." : "Added. Drag it where you want.");
+};
+const texts = () => inGroup("text");
+$("addText").onclick = () => {
+  const text = $("tText").value;
+  if (!text.trim()) { say("Type the text first."); return; }
+  const it = addText({text, size: num("tSize", 8, 90, 24), color: $("tColor").value, bold: $("tBold").checked, angle: normAngle(+$("tAngle").value || 0), x: 40, y: 80});
+  items.push(it); select(it); save();
+};
+const textFields = {
+  tText: t => { const v = $("tText").value; if (texts().length === 1 && v) t.text = v.slice(0, 40); },
+  tSize: t => { t.size = num("tSize", 8, 90, 24); }, tColor: t => { t.color = $("tColor").value; },
+  tBold: t => { t.bold = $("tBold").checked; }, tAngle: t => { t.angle = normAngle(+$("tAngle").value || 0); },
+};
+for (const [id, apply] of Object.entries(textFields))
+  $(id).addEventListener("input", () => { const ts = texts(); if (!ts.length) return; for (const t of ts) { apply(t); refresh(t); } save(true); });
+for (const b of document.querySelectorAll("[data-rot]")) b.onclick = () => {
+  const ts = texts(); if (!ts.length) { say("Select a text first (figures are pictures and cannot be turned)."); return; }
+  const d = +b.dataset.rot;
+  for (const t of ts) { t.angle = d === 0 ? 0 : normAngle(t.angle + d); refresh(t); }
+  $("tAngle").value = ts[0].angle; save();
+};
+$("del").onclick = () => { for (const g of group.slice()) remove(g); };
+$("pLock").title = "a locked element ignores clicks on the car (pick it in the table)";
+
+// the same look, another value (the unit follows when it was the usual one of the old value)
+function setMetric(it, id) {
+  const c = CATALOG.find(m => m.id === id), old = CATALOG.find(m => m.id === it.metric);
+  if (!c || c === old) return;
+  if (old && it.unit === old.unit) it.unit = c.unit;
+  Object.assign(it, {metric: c.id, name: c.label, source: c.source, decimals: c.decimals, sample: c.sample, test: ""});
+  refresh(it);
+}
+$("vMetric").onchange = () => { for (const it of inGroup("value")) setMetric(it, $("vMetric").value); showProps(); save(); };
+
+// ---- copy, paste, duplicate
+let pastes = 0;
+function copy() {
+  const list = group.filter(g => g.kind !== "fixed");
+  if (!list.length) { say("Only values and texts can be copied (the drawings are unique)."); return false; }
+  localStorage.setItem(CLIP, JSON.stringify(list.map(g => ({k: g.kind, d: g.kind === "value" ? Object.assign(VALUE_KEYS(g), {builtin: undefined}) : TEXT_KEYS(g)}))));
+  pastes = 0; return true;
+}
+function paste() {
+  let clip = []; try { clip = JSON.parse(localStorage.getItem(CLIP)) || []; } catch (e) {}
+  const off = 12 * ++pastes, made = [];
+  for (const c of clip) {
+    const d = Object.assign({}, c.d, {x: c.d.x + off, y: c.d.y + off, locked: false});
+    const it = c.k === "value" ? addValue(d) : addText(d);
+    if (it) { items.push(it); made.push(it); }
+  }
+  if (made.length) { setGroup(made); save(); say(budget() > BUDGET ? "Careful: over the image limit." : "Pasted " + made.length + " element(s)."); }
+}
+$("dup").onclick = () => {
+  if (!copy()) return;
+  paste();
+  const as = $("dupAs").value;
+  if (as) { for (const it of inGroup("value")) setMetric(it, as); $("dupAs").value = ""; showProps(); save(); }
+};
+
+// ---- order of the elements (what is on top), lock
+function reorder(how) {
+  const mine = items.filter(i => group.includes(i)), rest = items.filter(i => !group.includes(i));
+  if (!mine.length) return;
+  if (how === "front") items = rest.concat(mine);
+  else if (how === "back") items = mine.concat(rest);
+  else {
+    const out = items.slice();
+    const order = how === "up" ? mine.slice().reverse() : mine;
+    for (const it of order) {
+      const i = out.indexOf(it), j = i + (how === "up" ? 1 : -1);
+      if (j >= 0 && j < out.length && !mine.includes(out[j])) { out.splice(i, 1); out.splice(j, 0, it); }
+    }
+    items = out;
+  }
+  applyOrder(); save();
+}
+for (const b of document.querySelectorAll("[data-z]")) b.onclick = () => reorder(b.dataset.z);
+
+// ---- magnet and guides
+const SNAP = 6;   // page pixels
+function snap(b, dx, dy, skip) {
+  const others = items.filter(o => !skip.includes(o) && !o.removed).map(rect);
+  const xs = [0, PAGE.w / 2, PAGE.w], ys = [0, PAGE.h / 2, PAGE.h];
+  for (const r of others) { xs.push(r.l, (r.l + r.r) / 2, r.r); ys.push(r.t, (r.t + r.b) / 2, r.b); }
+  const best = (mine, targets) => {
+    let out = {d: 0, at: null, dist: SNAP + 1};
+    for (const m of mine) for (const g of targets) { const d = g - m; if (Math.abs(d) < out.dist) out = {d, at: g, dist: Math.abs(d)}; }
+    return out.dist <= SNAP ? out : {d: 0, at: null};
+  };
+  const sx = best([b.l + dx, (b.l + b.r) / 2 + dx, b.r + dx], xs), sy = best([b.t + dy, (b.t + b.b) / 2 + dy, b.b + dy], ys);
+  return {dx: Math.round(sx.d), dy: Math.round(sy.d), gx: sx.at, gy: sy.at};
+}
+const guideV = document.createElement("div"), guideH = document.createElement("div");
+guideV.className = "guide v"; guideH.className = "guide h"; stage.append(guideV, guideH);
+function showGuides(gx, gy) {
+  guideV.style.display = gx == null ? "none" : "block"; if (gx != null) guideV.style.left = gx + "px";
+  guideH.style.display = gy == null ? "none" : "block"; if (gy != null) guideH.style.top = gy + "px";
+}
+showGuides(null, null);
+
+// ---- alignment and spacing (locked elements stay where they are)
+const live = () => group.filter(g => !g.removed && !g.locked);
+function shift(it, dx, dy) { it.x += dx; it.y += dy; place(it); }
+function align(how) {
+  const list = live(); if (!list.length) { say("Select an unlocked element first."); return; }
+  const ref = list.length > 1 && $("alRef").value === "sel" ? bbox(list) : {l: 0, t: 0, r: PAGE.w, b: PAGE.h};
+  for (const it of list) {
+    const r = rect(it);
+    if (how === "l") shift(it, ref.l - r.l, 0);
+    if (how === "r") shift(it, ref.r - r.r, 0);
+    if (how === "cx") shift(it, (ref.l + ref.r) / 2 - (r.l + r.r) / 2, 0);
+    if (how === "t") shift(it, 0, ref.t - r.t);
+    if (how === "b") shift(it, 0, ref.b - r.b);
+    if (how === "cy") shift(it, 0, (ref.t + ref.b) / 2 - (r.t + r.b) / 2);
+  }
+  save();
+}
+function distribute(axis) {   // equal gaps between the elements, the first and the last stay where they are
+  const list = live(); if (list.length < 3) { say("Equal gaps need at least 3 elements."); return; }
+  const lo = axis === "x" ? "l" : "t", hi = axis === "x" ? "r" : "b";
+  const sorted = list.slice().sort((a, b) => rect(a)[lo] - rect(b)[lo]);
+  const first = rect(sorted[0]), last = rect(sorted[sorted.length - 1]);
+  const total = sorted.reduce((n, it) => n + rect(it)[hi] - rect(it)[lo], 0);
+  const gap = (last[hi] - first[lo] - total) / (sorted.length - 1);
+  let at = first[lo];
+  for (const it of sorted) {
+    const r = rect(it); const d = Math.round(at - r[lo]);
+    if (axis === "x") shift(it, d, 0); else shift(it, 0, d);
+    at += r[hi] - r[lo] + gap;
+  }
+  save(); say("Equal gap: " + Math.round(gap) + " px.");
+}
+function spaceBy(axis) {   // a fixed gap, in the order the elements have on that axis; the first one stays
+  const list = live(); if (list.length < 2) { say("Select at least 2 elements."); return; }
+  const gap = Math.max(0, Math.round(+$("gap").value) || 0), lo = axis === "x" ? "l" : "t", hi = axis === "x" ? "r" : "b";
+  const sorted = list.slice().sort((a, b) => rect(a)[lo] - rect(b)[lo]);
+  let at = rect(sorted[0])[hi] + gap;
+  for (const it of sorted.slice(1)) {
+    const r = rect(it); const d = Math.round(at - r[lo]);
+    if (axis === "x") shift(it, d, 0); else shift(it, 0, d);
+    at = rect(it)[hi] + gap;
+  }
+  save();
+}
+for (const b of document.querySelectorAll("[data-al]")) b.onclick = () => align(b.dataset.al);
+for (const b of document.querySelectorAll("[data-dist]")) b.onclick = () => distribute(b.dataset.dist);
+for (const b of document.querySelectorAll("[data-gap]")) b.onclick = () => spaceBy(b.dataset.gap);
+$("selAll").onclick = () => setGroup(items.filter(i => !i.removed));
+function paintGrid() {
+  const g = +$("gridSize").value;
+  stage.classList.toggle("showgrid", $("gridOn").checked);
+  $("gridov").style.backgroundSize = g + "px " + g + "px," + g + "px " + g + "px,50px 50px,50px 50px";
+}
+$("gridOn").onchange = paintGrid; $("gridSize").onchange = paintGrid;
+
+// ---- pointer: pick, drag, rectangle selection. The stage takes all the clicks, so what is under the pointer is decided here:
+// the smallest element first (a long divider text does not hide the text below it); a click on the chosen one again goes one deeper.
+const bandEl = $("band");
+const pagePoint = ev => { const r = stage.getBoundingClientRect(); return {x: (ev.clientX - r.left) / scale, y: (ev.clientY - r.top) / scale}; };
+function hitsAt(p) {
+  return items.filter(i => {
+    if (i.removed || i.locked) return false;
+    const r = rect(i); return p.x >= r.l - 1 && p.x <= r.r + 1 && p.y >= r.t - 1 && p.y <= r.b + 1;
+  }).sort((a, b) => area(a) - area(b) || items.indexOf(b) - items.indexOf(a));
+}
+stage.addEventListener("pointerdown", ev => {
+  if (ev.button !== 0) return;
+  const p = pagePoint(ev), add = ev.shiftKey || ev.ctrlKey || ev.metaKey, hits = hitsAt(p);
+  if (!hits.length) {
+    band = {x0: p.x, y0: p.y, base: add ? group.slice() : []};
+    if (!add) setGroup([]);
+    stage.setPointerCapture(ev.pointerId); return;
+  }
+  if (add) { toggle(hits[0]); return; }
+  const chosen = group.length === 1 && hits.includes(group[0]);
+  const pick = chosen ? group[0] : (group.length > 1 && hits.find(h => group.includes(h))) || hits[0];
+  if (!group.includes(pick)) select(pick);
+  const moving = group.filter(g => !g.removed && !g.locked);
+  drag = {moving: moving.map(g => ({g, ox: g.x, oy: g.y})), sx: ev.clientX, sy: ev.clientY, box: bbox(moving), moved: false,
+          cycle: chosen && hits.length > 1 ? {hits, at: hits.indexOf(pick)} : null};
+  stage.setPointerCapture(ev.pointerId);
+});
+stage.addEventListener("pointermove", ev => {
+  if (drag) {
+    if (!drag.moved && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) < 3) return;
+    drag.moved = true;
+    const g = step(), b = drag.box;
+    let dx = Math.round((ev.clientX - drag.sx) / scale / g) * g, dy = Math.round((ev.clientY - drag.sy) / scale / g) * g;
+    dx = clamp(dx, -b.l, PAGE.w - b.r); dy = clamp(dy, -b.t, PAGE.h - b.b);
+    let gx = null, gy = null;
+    if ($("snapOn").checked && !ev.altKey) { const s = snap(b, dx, dy, drag.moving.map(m => m.g)); dx += s.dx; dy += s.dy; gx = s.gx; gy = s.gy; }
+    showGuides(gx, gy);
+    for (const m of drag.moving) { m.g.x = m.ox + dx; m.g.y = m.oy + dy; place(m.g); }
+    return;
+  }
+  const p = pagePoint(ev);
+  if (band) {
+    band.l = Math.min(band.x0, p.x); band.r = Math.max(band.x0, p.x); band.t = Math.min(band.y0, p.y); band.b = Math.max(band.y0, p.y);
+    Object.assign(bandEl.style, {display: "block", left: band.l + "px", top: band.t + "px", width: band.r - band.l + "px", height: band.b - band.t + "px"});
+    const hit = items.filter(i => { if (i.removed || i.locked) return false; const r = rect(i); return r.l < band.r && r.r > band.l && r.t < band.b && r.b > band.t; });
+    setGroup(band.base.concat(hit)); return;
+  }
+  const hits = hitsAt(p);   // only to show what is under the pointer
+  for (const o of items) o.el.classList.toggle("hover", hits[0] === o);
+  $("info").textContent = "x " + Math.round(p.x) + ", y " + Math.round(p.y) + (hits.length ? "  \u00b7  under the pointer: " + hits.map(h => h.label).join("  >  ") +
+    (hits.length > 1 ? "  (click the selected one to take the next)" : "") : "");
+});
+function endPointer() {
+  if (drag) {
+    if (!drag.moved && drag.cycle) select(drag.cycle.hits[(drag.cycle.at + 1) % drag.cycle.hits.length]);
+    else if (drag.moved) save();
+    drag = null; showGuides(null, null);
+  }
+  band = null; bandEl.style.display = "none";
+}
+stage.addEventListener("pointerup", endPointer); stage.addEventListener("pointercancel", endPointer);
+stage.addEventListener("pointerleave", () => { if (!drag && !band) { for (const o of items) o.el.classList.remove("hover"); $("info").textContent = ""; } });
+
+// ---- keys
+document.addEventListener("keydown", ev => {
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(ev.target.tagName)) return;
+  const mod = ev.ctrlKey || ev.metaKey, k = ev.key.toLowerCase();
+  if (mod && k === "z") { jump(ev.shiftKey ? hi + 1 : hi - 1); ev.preventDefault(); return; }
+  if (mod && k === "y") { jump(hi + 1); ev.preventDefault(); return; }
+  if (mod && k === "a") { setGroup(items.filter(i => !i.removed)); ev.preventDefault(); return; }
+  if (mod && k === "c") { copy(); ev.preventDefault(); return; }
+  if (mod && k === "v") { paste(); ev.preventDefault(); return; }
+  if (mod && k === "d") { if (copy()) paste(); ev.preventDefault(); return; }
+  if (ev.key === "Escape") { setGroup([]); return; }
+  if (ev.key === "Delete" || ev.key === "Backspace") { for (const g of group.slice()) remove(g); ev.preventDefault(); return; }
+  const list = live(); if (!list.length) return;
+  const d = ev.shiftKey ? 10 : 1;
+  const move = {ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d]}[ev.key];
+  if (!move) return;
+  const b = bbox(list), dx = clamp(move[0], -b.l, PAGE.w - b.r), dy = clamp(move[1], -b.t, PAGE.h - b.b);
+  for (const it of list) shift(it, dx, dy);
+  save(true); ev.preventDefault();
+});
+
+// ---- zoom
+const ZOOMS = [0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
+function fit() {
+  const avail = window.innerWidth - 40, auto = Math.min(1.5, avail / PAGE.w);
+  scale = zoom || auto;
+  stage.style.transform = "scale(" + scale + ")";
+  zoomer.style.width = PAGE.w * scale + "px"; zoomer.style.height = PAGE.h * scale + "px";
+  $("zv").textContent = zoom ? Math.round(scale * 100) + "%" : "";
+}
+function zoomBy(dir) {
+  const cur = scale, next = dir > 0 ? ZOOMS.find(z => z > cur + 0.01) : ZOOMS.slice().reverse().find(z => z < cur - 0.01);
+  if (next) { zoom = next; fit(); }
+}
+$("zin").onclick = () => zoomBy(1); $("zout").onclick = () => zoomBy(-1); $("zauto").onclick = () => { zoom = 0; fit(); };
+wrap.addEventListener("wheel", ev => { if (ev.ctrlKey) { ev.preventDefault(); zoomBy(ev.deltaY < 0 ? 1 : -1); } }, {passive: false});
+window.addEventListener("resize", fit);
+
+// a built-in pill back to how the app draws it; with `home` also to its default place
+function original(home) {
+  const names = inGroup("value").filter(v => v.builtin).map(v => v.builtin);
+  if (!names.length) return;
+  const o = state();
+  for (const name of names) {
+    const i = o.values.findIndex(v => v.builtin === name), p = o[name];
+    if (i >= 0) { o.values.splice(i, 1); o.removed.splice(o.removed.indexOf(name), 1);
+                  o.order = o.order.map(k => k === "val:" + i ? "fix:" + name : k.startsWith("val:") && +k.slice(4) > i ? "val:" + (+k.slice(4) - 1) : k); }
+    if (home) o[name] = {x: INFO[name].dx, y: INFO[name].dy};
+    else o[name] = {x: p.x, y: p.y, opacity: p.opacity, locked: p.locked};
+  }
+  const texts = group.filter(g => g.kind === "text").length;
+  restore(o);
+  if (!texts) setGroup(items.filter(i => names.includes(i.builtin)));
+}
+$("orig").onclick = () => { original(false); save(); };
+
+// ---- layouts kept in the browser, the file, reset
+const allLayouts = () => { try { return JSON.parse(localStorage.getItem(LAYOUTS)) || {}; } catch (e) { return {}; } };
+function listLayouts(pick) {
+  const names = Object.keys(allLayouts()).sort();
+  $("lSel").innerHTML = names.map(n => "<option></option>").join("");
+  [...$("lSel").options].forEach((op, i) => { op.value = op.textContent = names[i]; });
+  if (pick) $("lSel").value = pick;
+  $("lLoad").disabled = $("lDel").disabled = !names.length;
+}
+$("lSave").onclick = () => {
+  const name = $("lName").value.trim() || $("lSel").value;
+  if (!name) { say("Type a name for the layout."); return; }
+  const all = allLayouts(); all[name] = state(); localStorage.setItem(LAYOUTS, JSON.stringify(all));
+  listLayouts(name); $("lName").value = ""; say("Layout saved: " + name);
+};
+$("lLoad").onclick = () => { const o = allLayouts()[$("lSel").value]; if (o) { restore(o); save(); say("Loaded: " + $("lSel").value); } };
+$("lDel").onclick = () => {
+  const all = allLayouts(), n = $("lSel").value; if (!(n in all)) return;
+  delete all[n]; localStorage.setItem(LAYOUTS, JSON.stringify(all)); listLayouts(); say("Deleted: " + n);
+};
+function text() { return JSON.stringify(state(), null, 2) + "\n"; }
+$("save").onclick = () => {
+  if (budget() > BUDGET) { say("Too many images: delete something."); return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text()], {type: "application/json"}));
+  a.download = "layout.json"; a.click();
+  say("Saved layout.json (in Downloads). Copy it to apps/car-f10/panel/ and rebuild.");
+};
+$("copy").onclick = async () => {
+  const box = $("out"); box.style.display = "block"; box.value = text();
+  try { await navigator.clipboard.writeText(text()); say("Copied."); }
+  catch (e) { box.select(); say("Select the text and copy it (Ctrl+C)."); }
+};
+$("load").onchange = async ev => {
+  const file = ev.target.files[0]; if (!file) return;
+  try { const o = JSON.parse(await file.text()); if (!o || typeof o !== "object") throw 0; restore(o); save(); say("Loaded."); }
+  catch (e) { say("This file cannot be used."); }
+  ev.target.value = "";
+};
+$("appName").addEventListener("input", () => save(true));
+$("reset1").onclick = () => { for (const it of inGroup("fixed")) { it.x = it.dx; it.y = it.dy; it.scale = 1; it.opacity = 100; refresh(it); } original(true); showProps(); save(); };
+$("resetAll").onclick = () => {
+  restore({app_name: "Dashboard"}); for (const it of fixedItems) { it.x = it.dx; it.y = it.dy; place(it); } save();
+};
+
+// ---- start, once the fonts are there: the browser's memory beats the file that was built into this page
+Promise.all([document.fonts.load("500 20px Saira"), document.fonts.load("700 20px Saira")]).then(() => {
+  fixedItems = FIXED.filter(f => !OLD[f.name]).map(makeFixed); items = fixedItems.slice();   // the drawings: G circle, DPF
+  let start = INITIAL && typeof INITIAL === "object" ? Object.assign({}, INITIAL) : {};
+  FIXED.forEach(f => { const p = start[f.name]; if (!(p && Number.isFinite(p.x) && Number.isFinite(p.y))) start[f.name] = Object.assign({}, p, {x: f.x, y: f.y}); });
+  try {
+    const mine = JSON.parse(localStorage.getItem(KEY));
+    if (mine && typeof mine === "object") start = mine;
+  } catch (e) {}
+  listLayouts(); restore(start);
+  ready = true; fit(); paintGrid(); showFrom(); save();
+  hist = [hist[hi]]; hi = 0; syncHistory();
+});
+</script>
+</body>
+</html>

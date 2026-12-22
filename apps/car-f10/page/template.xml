@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<pluginApps>
+  <pluginApp applicationType="VehicleInformation" applicationWeight="208" text="Dashboard">
+    <entryButton id="1" action="2" model="3"/>
+    <actions>
+      <hmiAction id="2" target="10" targetModel="5"/>
+      <raAction id="21"/>
+    </actions>
+    <models>
+      <textIdModel id="3" textId="1" preinst="false"/>
+      <textIdModel id="4" textId="2" preinst="false"/>
+      <raIntModel id="5" value="10"/>
+      <imageIdModel id="30" imageId="56892" preinst="true"/>
+    </models>
+    <events>
+      <focusEvent id="20" target="10"/>
+    </events>
+    <hmiStates>
+      <toolbarHmiState id="10" textModel="4" text="Dashboard">
+        <properties>
+          <property id="24" value="13"/>
+        </properties>
+        <components>
+        </components>
+        <toolbarComponents>
+          <button action="21" id="101" imageModel="30"/>
+        </toolbarComponents>
+      </toolbarHmiState>
+    </hmiStates>
+  </pluginApp>
+</pluginApps>
