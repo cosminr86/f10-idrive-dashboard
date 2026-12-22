@@ -12,7 +12,7 @@ public:
     Session() : metric_(kSoot), step_(0), phase_(kReady), status_(kOk), received_(false), sending_(false),
                 drop_(false), sample_(), reply_ms_(0), due_ms_(0), deadline_ms_(0), started_ms_(0),
                 skips_(0), skip_id_(0), skip_nrc_(0), skip_why_(NULL) {
-        for (int i = 0; i < kCount; ++i) ready_ms_[i] = 0, failures_[i] = 0;
+        for (int i = 0; i < kCount; ++i) ready_ms_[i] = 0, failures_[i] = 0, got_[i] = false;
     }
 
     Status status() const { return status_; }
@@ -139,6 +139,7 @@ public:
         if (!drop_) {
             out.time_ms[metric_] = reply_ms_;
             out.value[metric_] = sample_.value;
+            got_[metric_] = true;
             ready_ms_[metric_] = reply_ms_ + period(metric_);
         }
         phase_ = kReady;
@@ -157,7 +158,10 @@ private:
         static const long long rest_ms[] = {5000, 15000, 60000, 120000, 300000};
         const unsigned level = failures_[metric_] < 4 ? failures_[metric_] : 4;
         ++failures_[metric_];
-        ready_ms_[metric_] = now_ms + rest_ms[level];
+        // a wheel with no value yet is asked again after 30 s at the latest: its sensor transmits when the car moves, and
+        // the pressure should not stay a dash for minutes after that
+        const bool new_wheel = metric_ >= kTyre0 && metric_ <= kTyre3 && !got_[metric_];
+        ready_ms_[metric_] = now_ms + (new_wheel && rest_ms[level] > 30000 ? 30000 : rest_ms[level]);
         ++skips_;
         skip_id_ = did(metric_);
         skip_nrc_ = sample_.nrc;
@@ -178,6 +182,7 @@ private:
     long long reply_ms_, due_ms_, deadline_ms_, started_ms_;
     long long ready_ms_[kCount];
     unsigned failures_[kCount];
+    bool got_[kCount];
     unsigned skips_, skip_id_, skip_nrc_;
     const char* skip_why_;
 };

@@ -202,6 +202,7 @@ int main() {
     // the gear is read the most often; the gearbox oil, the km since the regeneration and the tyres less and less often
     CHECK(period(kGear) == 1000 && period(kGear) < period(kGearboxOil) && period(kGearboxOil) < period(kKm) &&
           period(kKm) >= 60000 && period(kTyre0) >= 300000 && period(kTyre3) == period(kTyre0));
+    CHECK(period(kSoot) == 30000 && period(kExhaust) == 5000 && period(kPressure) == 3000);
     CHECK(Demand(1023, 1000).at(1100) == 1023 && Demand(1023, 1000).at(1600) == 0 && Demand(1023, 1000).at(900) == unsigned(kInvalid));
 
     // session: a refused optional read does not stop the reader, it waits
@@ -320,7 +321,35 @@ int main() {
         CHECK(s.queued() && s.metric() == kSoot && s.step() == 1);
         CHECK(!s.queue(mask, 11500));    // already being read: the gear waits for the last step
     }
-    {   // the schedule: gear every second, DPF every 2 s, gearbox oil every 3 s, tyres rarely
+    {   // a wheel with no value yet: 5 s, 15 s, then every 30 s; one that has had a value waits longer
+        Session s;
+        const std::vector<uint8_t> no = reply(0x20, bytes({0x7F, 0x22, 0x31})), yes = answerFor(kTyre0, 0);
+        long long now = 10000;
+        const long long first[] = {5000, 15000, 30000, 30000, 30000, 30000}, later[] = {5000, 15000, 60000, 120000, 300000};
+        for (int i = 0; i < 6; ++i) {
+            CHECK(s.queue(bit(kTyre0), now) && s.begin(bit(kTyre0), now));
+            s.sent(true, now);
+            s.receive(&no[0], no.size(), now + 10);
+            CHECK(!s.queue(bit(kTyre0), now + 10 + first[i] - 1000));
+            now += 10 + first[i];
+        }
+        CHECK(s.queue(bit(kTyre0), now) && s.begin(bit(kTyre0), now));
+        s.sent(true, now);
+        s.receive(&yes[0], yes.size(), now + 10);
+        Samples out;
+        CHECK(s.take(out, now + 20));
+        now += 10 + 300000;
+        for (int i = 0; i < 5; ++i) {
+            CHECK(s.queue(bit(kTyre0), now) && s.begin(bit(kTyre0), now));
+            s.sent(true, now);
+            s.receive(&no[0], no.size(), now + 10);
+            CHECK(!s.queue(bit(kTyre0), now + 10 + later[i] - 1000));
+            now += 10 + later[i];
+        }
+        CHECK(s.status() == kOk);
+    }
+
+    {   // the schedule: gear every second, DPF every 3 to 30 s, gearbox oil every 3 s, tyres rarely
         Session s;
         const unsigned mask = bit(kSoot) | bit(kExhaust) | bit(kTyre0) | bit(kTyre1) | bit(kTyre2) | bit(kTyre3) |
                               bit(kGearboxOil) | bit(kGear);
@@ -334,7 +363,7 @@ int main() {
         }
         CHECK(s.status() == kOk);
         CHECK(reads[kGear] >= 8 && reads[kGear] <= 13);           // la ~1 s, cu prioritate
-        CHECK(reads[kSoot] >= 4 && reads[kSoot] <= 7 && reads[kExhaust] >= 4 && reads[kExhaust] <= 7);
+        CHECK(reads[kSoot] == 1 && reads[kExhaust] >= 2 && reads[kExhaust] <= 3);
         CHECK(reads[kGearboxOil] >= 3 && reads[kGearboxOil] <= 5);
         for (int i = kTyre0; i <= kTyre3; ++i) CHECK(reads[i] == 1);   // the second read comes only later
         CHECK(reads[kKm] == 0 && reads[kPressure] == 0);                 // what is not asked for is not read

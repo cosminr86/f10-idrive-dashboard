@@ -43,18 +43,21 @@ inline unsigned unit(Metric metric) {
 
 inline unsigned steps(Metric metric) { return isDde(metric) ? 3u : 1u; }
 
-// how often a metric is read: the gear changes within a second, the oil slowly, the DPF kilometres and the tyres hardly at all
-// (the wheel units only transmit now and then; one read gives the pressure and the temperature of a wheel together).
-// The tunnel carries about three exchanges a second whatever is asked, so the gear comes first (see Session::queue) and
-// what changes over minutes (the tyres) or only at a regeneration (the kilometres since it) is read rarely; the page
-// keeps the last value in between
+// how often a metric is read. The tunnel carries about three exchanges a second whatever is asked, and one value of the
+// engine unit costs three of them, so each is read only as often as it changes: the gear within a second (it goes first,
+// see Session::queue), the gearbox oil and the DPF pressure every 3 s, the exhaust every 5 s, the soot, which builds up
+// over many minutes, every 30 s, the km since the regeneration every minute and the tyres every 5 minutes (one read gives
+// the pressure and the temperature of a wheel together). That asks for about three exchanges a second; the page keeps
+// the last value in between
 inline long long period(Metric metric) {
     switch (metric) {
         case kGear: return 1000;
         case kGearboxOil: return 3000;
         case kTyre0: case kTyre1: case kTyre2: case kTyre3: return 300000;
         case kKm: return 60000;
-        default: return 2000;
+        case kSoot: return 30000;
+        case kExhaust: return 5000;
+        default: return 3000;   // the differential pressure of the DPF
     }
 }
 
