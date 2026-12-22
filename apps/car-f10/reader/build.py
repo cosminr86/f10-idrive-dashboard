@@ -11,6 +11,8 @@ ROOT = HERE.parents[2]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "tools/build"))
 import qnx_toolchain as qnx
+sys.path.insert(0, str(HERE))
+import extra_ids
 
 
 def undefined(path):
@@ -84,6 +86,8 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--files", type=Path, required=True, help="the app's source that names its RAM files")
     parser.add_argument("--dids", help="path of the identifier table on the head unit")
+    parser.add_argument("--extra-ids", type=Path, default=HERE.parent / "extra-ids.cfg",
+                        help="identifiers to try when the built-in one is not known, compiled in")
     parser.add_argument("--cluster", type=Path, help="repository-built nbt_cluster for the import audit")
     parser.add_argument("--car-libs", type=Path, help="root of the extracted QNX filesystem for the import audit")
     args = parser.parse_args()
@@ -99,6 +103,9 @@ def main():
     most = ROOT / "platform/most-dsi"
     binary = out / "nbt_sport"
     define = ["-DDPF_F10_DIDS_PATH=" + chr(34) + args.dids + chr(34)] if args.dids else []
+    extra = out / "extra_ids.inc"
+    print(f"{extra_ids.write(args.extra_ids, extra)} extra identifiers from {args.extra_ids.name}")
+    define.append("-DCAR_EXTRA_IDS=" + chr(34) + extra.as_posix() + chr(34))
     command = [qnx.tool("qcc"), *qnx.CXX_FLAGS, *define, "-I" + most.as_posix(), "-I" + ROOT.as_posix(),
                (HERE / "main.cpp").as_posix(), (HERE / "transport.cpp").as_posix(), args.files.resolve().as_posix(),
                (most / "dsi_client.cpp").as_posix(),

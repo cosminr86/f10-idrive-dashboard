@@ -34,6 +34,9 @@ This compiles the page library and the reader, draws every picture from `apps/ca
 table the page follows (`plan.cfg`, read by the page library when iDrive loads it) and packs the result into
 `build/car-f10/page/`. The installer takes the files from `build/car-f10/page/payload/`.
 
+The build also reads `apps/car-f10/extra-ids.cfg`: identifiers the reader tries when the built-in one is not known
+to the car ([TYRE-SENSORS.md](TYRE-SENSORS.md)).
+
 What follows the layout can be made again without QNX (`apps/car-f10/make_layout.py`, Python with Pillow); that is what
 **Use a saved layout...** in the installer window does.
 

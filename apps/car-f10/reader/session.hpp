@@ -117,7 +117,15 @@ public:
                 event_.elapsed_ms = now_ms - started_ms_;
                 return;
             case kPending: deadline_ms_ = started_ms_ + kPendingMs; return;
-            case kSkip: putAside(now_ms); return;
+            case kSkip: {
+                // never a value and the identifier is not known there (or the head unit cannot ask that address):
+                // try the next one of extra-ids.cfg at the next turn of this metric
+                const Metric asked = metric_;
+                const bool unknown = !got_[asked] && sample_.nrc && (size == 5 || sample_.nrc == 0x31);
+                putAside(now_ms);
+                if (unknown) nextSource(asked);
+                return;
+            }
             case kRefused:
                 event_.nrc = sample_.nrc;
                 if (size != 5 && sample_.nrc && !drop_) {

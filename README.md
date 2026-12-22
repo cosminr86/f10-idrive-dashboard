@@ -49,6 +49,10 @@ Behaviour:
   wheel has given its first value it is asked again after at most 30 s).
 - In split screen only the car, the tyre pressures and the cabin temperature are shown.
 
+**Another car?** [How to read the tyre pressure sensor IDs](docs/TYRE-SENSORS.md) from different tyre and brake
+control units, and [`extra-ids.cfg`](apps/car-f10/extra-ids.cfg), a list of extra identifiers read when the app is
+built (not in the ready-made package yet).
+
 ## Layout editor
 
 Drag the values where you want them, add free texts, pick colours and thresholds. From v1.1.0 the ready-made package has the editor

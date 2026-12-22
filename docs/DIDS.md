@@ -34,6 +34,10 @@ These four come from `apps/car-f10/dpf-dids.cfg`, one line each: `name did first
 The page subtracts 1000 mbar (`atmosphere_mbar` in `apps/car-f10/page/car.hpp`) to match the head unit's own display.
 If yours differs by 0.1 bar, adjust that constant.
 
+The same reply holds each sensor's identifier. How to read it, and where other cars keep it:
+[TYRE-SENSORS.md](TYRE-SENSORS.md). Extra identifiers for the reader go in
+[`apps/car-f10/extra-ids.cfg`](../apps/car-f10/extra-ids.cfg), read when the app is built.
+
 ## Finding identifiers on another engine
 
 ISTA shows values but not identifiers; they travel unencrypted on the ENET cable while ISTA asks for a value, so a

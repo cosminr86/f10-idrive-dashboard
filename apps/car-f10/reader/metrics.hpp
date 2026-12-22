@@ -6,6 +6,7 @@
 //             define it as the wanted field of the source identifier (2C 01), read it (22 F303).
 //   RDC 0x20  the four wheel electronics, one block per wheel: 22 DCD5 .. DCD8 (SGBD RDCUDS)
 //   EGS 0x18  the gearbox: 22 DA12 oil temperature (raw - 48), 22 DA2E gear (SGBD GSB231)
+// Other cars keep the same values elsewhere: extra-ids.cfg lists identifiers to try when these are not known.
 // The RDC and EGS identifiers were read with EDIABAS on this car (Tool32 over ENET). Their units are optional: a
 // refusal or a value that makes no sense only puts that one metric aside for a while, it never ends the reader.
 #ifndef APPS_CAR_F10_READER_METRICS_HPP
@@ -37,9 +38,43 @@ inline bool isDde(Metric metric) { return unsigned(metric) < kDdeMetrics; }
 // the DDE is a must; the others are optional and never end the reader
 inline bool optional(Metric metric) { return unsigned(metric) >= kDdeMetrics && unsigned(metric) < kCount; }
 
-inline unsigned unit(Metric metric) {
-    return isDde(metric) ? unsigned(kDde) : metric <= kTyre3 ? unsigned(kRdc) : unsigned(kEgs);
+// where a value is asked for: the built-in identifier, or one of apps/car-f10/extra-ids.cfg compiled in by the build.
+// The engine values are not here, their identifiers are in the installed table
+struct Source { unsigned metric, address, did; };
+
+inline const Source* extraSources() {
+    static const Source list[] = {
+#ifdef CAR_EXTRA_IDS
+#include CAR_EXTRA_IDS
+#endif
+        {kCount, 0, 0}};
+    return list;
 }
+
+// which source of a value is in use: 0 is the built-in one, n is the n-th extra one listed for it
+inline unsigned& choice(Metric metric) {
+    static unsigned chosen[kCount] = {};
+    return chosen[metric];
+}
+
+inline Source source(Metric metric) {
+    unsigned n = choice(metric);
+    for (const Source* extra = extraSources(); n && extra->metric != kCount; ++extra)
+        if (extra->metric == unsigned(metric) && !--n) return *extra;
+    const Source builtIn = {unsigned(metric), metric <= kTyre3 ? unsigned(kRdc) : unsigned(kEgs),
+                            metric <= kTyre3 ? 0xDCD5u + unsigned(metric - kTyre0) : metric == kGearboxOil ? 0xDA12u : 0xDA2Eu};
+    return builtIn;
+}
+
+// the unit does not know the identifier in use: take the next one, after the last the built-in one again
+inline void nextSource(Metric metric) {
+    unsigned count = 0;
+    for (const Source* extra = extraSources(); extra->metric != kCount; ++extra)
+        if (extra->metric == unsigned(metric)) ++count;
+    choice(metric) = (choice(metric) + 1) % (count + 1);
+}
+
+inline unsigned unit(Metric metric) { return isDde(metric) ? unsigned(kDde) : source(metric).address; }
 
 inline unsigned steps(Metric metric) { return isDde(metric) ? 3u : 1u; }
 
@@ -63,9 +98,7 @@ inline long long period(Metric metric) {
 
 inline unsigned did(Metric metric) {
     if (unsigned(metric) >= kCount) return 0;
-    if (isDde(metric)) return table().rows[metric].did;
-    if (metric <= kTyre3) return 0xDCD5u + unsigned(metric - kTyre0);
-    return metric == kGearboxOil ? 0xDA12u : 0xDA2Eu;
+    return isDde(metric) ? unsigned(table().rows[metric].did) : source(metric).did;
 }
 
 // the number of bytes of the field a value is made of (for the log)

@@ -13,11 +13,18 @@ ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
 failed = []
 with tempfile.TemporaryDirectory() as tmp:   # the page test makes files in its working directory
-    for name in ("test_car_page", "test_car_plan", "test_car_reader"):
+    extra = Path(tmp) / "extra_ids.inc"   # the list the reader is built with, from the file in the repository
+    made = subprocess.run([sys.executable, "-B", str(ROOT / "apps/car-f10/reader/extra_ids.py"),
+                           str(ROOT / "apps/car-f10/extra-ids.cfg"), str(extra)])
+    if made.returncode:
+        failed.append("extra_ids")
+    for name in ("test_car_page", "test_car_plan", "test_car_reader", "test_car_extra_ids"):
         print(f"== {name}", flush=True)
         program = Path(tmp) / (name + ".exe")
+        define = [f'-DCAR_EXTRA_IDS="{extra.as_posix()}"'] if name == "test_car_extra_ids" else []
         build = subprocess.run([sys.executable, "-m", "ziglang", "c++", "-std=c++11", "-include", str(TESTS / "host-stub.h"),
-                                "-I", str(ROOT), "-I", str(TESTS), str(TESTS / (name + ".cpp")), "-o", str(program)], cwd=tmp)
+                                *define, "-I", str(ROOT), "-I", str(TESTS), str(TESTS / (name + ".cpp")), "-o", str(program)],
+                               cwd=tmp)
         arguments = []
         if name == "test_car_plan":   # it reads the plan of the current layout
             made = subprocess.run([sys.executable, "-B", str(ROOT / "apps/car-f10/make_layout.py"), "--out", str(Path(tmp) / "layout")])
