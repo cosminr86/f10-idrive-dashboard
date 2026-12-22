@@ -4,13 +4,17 @@ and there the editor is made and saved layouts are put into a (stand-in) built a
 
 usage: python tests/test_layouts.py
 """
+import base64
 import importlib.util
+import io
 import json
 import shutil
 import sys
 import tempfile
 from pathlib import Path
 from zipfile import ZipFile
+
+from PIL import Image, ImageDraw
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +34,12 @@ def ok(condition, label):
 
 def snapshot(folder):
     return {p.name: p.read_bytes() for p in folder.iterdir()}
+
+
+def entries(folder):
+    """the pictures themselves: the archive also holds the time it was written"""
+    with ZipFile(folder / "CarF10_ALL_Images.zip") as pictures:
+        return {name: pictures.read(name) for name in pictures.namelist()}
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -61,6 +71,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (payload / "libCarF10.so").write_bytes(b"stand-in")
     layouts.apply(default, payload)
     made = snapshot(payload)
+    original = entries(payload)
     ok(set(made) == {"libCarF10.so", "CarF10.xml", "CarF10_ALL_Images.zip", "CarF10_ALL_Texts.zip", "plan.cfg"},
        "the description, the pictures, the texts and the plan are made")
     ok(made["plan.cfg"].startswith(b"F10PLAN 1\n") and made["plan.cfg"].endswith(b"end 17\n"), "the plan of the default layout")
@@ -97,8 +108,55 @@ with tempfile.TemporaryDirectory() as tmp:
             continue
         ok(refused and layouts.CURRENT.read_bytes() == kept and snapshot(payload) == changed, label)
 
+    print("another car")
+    def url(image, kind="PNG"):
+        buffer = io.BytesIO()
+        image.save(buffer, kind)
+        return f"data:image/{kind.lower()};base64," + base64.b64encode(buffer.getvalue()).decode()
+
+    def drawing(*boxes, color="white"):
+        image = Image.new("RGBA", (1344, 756))
+        for box in boxes:
+            ImageDraw.Draw(image).rounded_rectangle(box, 40, outline=color, width=6)
+        return image
+
+    body = (30, 100, 1315, 640)
+    car = {"version": 1, "name": "test", "box": list(body), "off": url(drawing(body), "WEBP"),
+           "lit": url(drawing(body, (31, 160, 110, 240), (1250, 500, 1314, 580))),
+           "doors": [url(drawing((400, 560, 700, 750), color="red")), None, None,
+                     url(drawing((750, 2, 1000, 170), color="red"))],
+           "tyres": [[240, 580], [240, 170], [1060, 580], [1060, 170]], "cabin": [700, 370], "edit": {"ignored": True}}
+    other = Path(tmp) / "car.json"
+    other.write_text(json.dumps(dict(mine, car=car)), encoding="utf-8")
+    layouts.apply(saved, payload)
+    layouts.apply(other, payload)
+    with_car = snapshot(payload)
+    ok(with_car["plan.cfg"] == changed["plan.cfg"], "another car takes the same places on the page")
+    with ZipFile(payload / "CarF10_ALL_Images.zip") as pictures:
+        shut, opened = pictures.read("56300.png"), pictures.read("56301.png")
+    ok(with_car["CarF10_ALL_Images.zip"] != changed["CarF10_ALL_Images.zip"] and shut != opened,
+       "with its own pictures and an open door")
+    ok(len(with_car["CarF10_ALL_Images.zip"]) < 1_024_000, "under the size iDrive loads")
+    ok(layouts.open_editor().is_file(), "the editor opens with that car")
+    kept = layouts.CURRENT.read_bytes()
+    for label, wrong in (("a picture of another size", dict(car, off=url(Image.new("RGBA", (100, 50))))),
+                         ("not a PNG or WebP", dict(car, lit="data:image/svg+xml;base64,PHN2Zy8+")),
+                         ("a broken picture", dict(car, lit="data:image/png;base64,AAAA")),
+                         ("wheels missing", dict(car, tyres=[[1, 2]])),
+                         ("a car standing upright", dict(car, box=[500, 10, 800, 740])),
+                         ("an unknown version", dict(car, version=2))):
+        bad = Path(tmp) / "bad.json"
+        bad.write_text(json.dumps(dict(mine, car=wrong)), encoding="utf-8")
+        try:
+            layouts.apply(bad, payload)
+            refused = False
+        except layouts.LayoutError:
+            refused = True
+        ok(refused and layouts.CURRENT.read_bytes() == kept and snapshot(payload) == with_car, label)
+
     layouts.apply(default, payload)
     ok(snapshot(payload)["plan.cfg"] == made["plan.cfg"], "the original layout comes back")
+    ok(entries(payload) == original, "and the F10 with it")
 
 print(f"\n{total} checks, {failed} failures")
 sys.exit(bool(failed))

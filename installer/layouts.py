@@ -16,7 +16,7 @@ EDITOR = ROOT / "editor/editor.py"
 EDITOR_PAGE = ROOT / "editor/EDITOR.html"
 MAKE = ROOT / "apps/car-f10/make_layout.py"
 # what the editor's Save writes; a file with none of these is something else
-KEYS = {"values", "texts", "removed", "order", "app_name", "ring", "dpf", "tire0", "tire1", "tire2", "tire3", "cabin",
+KEYS = {"values", "texts", "removed", "order", "app_name", "car", "ring", "dpf", "tire0", "tire1", "tire2", "tire3", "cabin",
         "water", "oil", "gearbox", "gear", "battery", "exhaust"}
 
 

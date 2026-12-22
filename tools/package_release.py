@@ -26,7 +26,7 @@ NAME = "F10-Dashboard"
 PACKAGES = ("paramiko", "cryptography", "bcrypt", "pynacl", "cffi", "pycparser", "pillow")
 # what the installer and the editor need of this repository; app/ keeps the same folders
 APP = ("installer/launcher.pyw", "installer/dashboard.py", "installer/layouts.py", "installer/tested-libs.txt",
-       "editor/editor.py", "editor/editor.template.html",
+       "editor/editor.py", "editor/editor.template.html", "editor/car.js",
        "apps/car-f10/make_layout.py", "apps/car-f10/page/models.hpp", "apps/car-f10/page/template.xml",
        "apps/car-f10/panel/*.py", "apps/car-f10/panel/*.json", "apps/car-f10/panel/*.png",
        "platform/sport-page/panel/*.py", "platform/sport-page/panel/fonts/*",

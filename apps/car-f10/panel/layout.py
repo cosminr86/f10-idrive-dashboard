@@ -8,6 +8,7 @@ import re
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
+import cars
 from draw import font, label, WHITE, LIGHT, RED, OFF
 from sport_panel import Panel as SportPanel
 
@@ -30,10 +31,8 @@ def number(name):
 def box_of(picture):
     return picture.point(lambda v: 255 if v > 60 else 0).getbbox()
 
-
 SOURCE = Image.open(CAR_SOURCE).convert("RGBA")           # light lines on a transparent ground
 BOX = SOURCE.getchannel("A").point(lambda v: 255 if v > 128 else 0).getbbox()
-WIRE = SOURCE.crop(BOX)
 
 
 def on_black(picture):
@@ -173,17 +172,19 @@ def lean(image, mask=0xF8):
     return Image.merge("RGBA", (r.point(low), g.point(low), b.point(low), a))
 
 
-def car_picture(scale):
-    return WIRE.resize((int(WIRE.size[0] * scale), int(WIRE.size[1] * scale)), Image.Resampling.LANCZOS)
+def car_picture(scale, car=None):
+    wire = (car or F10).wire
+    return wire.resize((int(wire.size[0] * scale), int(wire.size[1] * scale)), Image.Resampling.LANCZOS)
 
 
 EXTRA = 110   # how far the beams and the glow are carried on past the edge of the picture, in picture pixels
 
 
-def lights(area, scale, front, cut=0):
+def lights(area, scale, front, cut=0, car=None):
     """what the lit picture adds to the dark one inside an area: light on a transparent ground. The beams (and the
     tail glow) are cut off at the edge of the picture, so they are carried on, fading, beyond it"""
-    off, lit = on_black(SOURCE).crop(area), on_black(Image.open(CAR_LIT).convert("RGBA")).crop(area)
+    car = car or F10
+    off, lit = on_black(car.source).crop(area), on_black(car.lit).crop(area)
     extra = ImageChops.subtract(lit, off).point(lambda v: max(0, (v - 14) * 255 // 241))
     width, height = extra.size
     wide = Image.new("RGB", (width + EXTRA, height))
@@ -243,14 +244,21 @@ def door_layer(path, area):
     return layer
 
 
-def door_pictures(side, scale):
+def f10_doors(side):
+    """the front and the rear door of a side of the F10, and the area of the picture they stay in"""
+    area = DOOR_AREA[side]
+    return [door_layer(DOOR_FILES[k][side], area) for k in ("front", "rear")], area
+
+
+def door_pictures(side, scale, car=None):
     """the four pictures of one side at the scale of a layout: none, front door, rear door, both; and where the
     area starts in the pixels of the car picture"""
-    area = DOOR_AREA[side]
-    layers = [door_layer(DOOR_FILES[k][side], area) for k in ("front", "rear")]
+    car = car or F10
+    layers, area = car.doors(side)
     both = layers[0].copy()
     both.alpha_composite(layers[1])
-    fx, fy = car_picture(scale).size[0] / WIRE.size[0], car_picture(scale).size[1] / WIRE.size[1]
+    small = car_picture(scale, car)
+    fx, fy = small.size[0] / car.wire.size[0], small.size[1] / car.wire.size[1]
     size = (max(1, round((area[2] - area[0]) * fx)), max(1, round((area[3] - area[1]) * fy)))
     pictures = [Image.new("RGBA", size)]
     for layer in (layers[0], layers[1], both):
@@ -258,16 +266,21 @@ def door_pictures(side, scale):
     return pictures, (area[0], area[1])
 
 
-def backdrop(width, scale, left=None):
+def backdrop(width, scale, left=None, car=None):
     image = Image.new("RGBA", (width, 374))
-    car = car_picture(scale)
-    ox, oy = (width - car.size[0]) // 2 if left is None else left, (374 - car.size[1]) // 2
-    image.alpha_composite(car, (ox, oy))
+    picture = car_picture(scale, car)
+    ox, oy = (width - picture.size[0]) // 2 if left is None else left, (374 - picture.size[1]) // 2
+    image.alpha_composite(picture, (ox, oy))
     return lean(image, CAR_MASK), (ox, oy)
 
 
-def to_page(point, scale, offset):
-    return offset[0] + (point[0] - BOX[0]) * scale, offset[1] + (point[1] - BOX[1]) * scale
+def to_page(point, scale, offset, car=None):
+    box = (car or F10).box
+    return offset[0] + (point[0] - box[0]) * scale, offset[1] + (point[1] - box[1]) * scale
+
+
+# the car the project comes with; another one can come with the layout (cars.py)
+F10 = cars.Car(SOURCE, Image.open(CAR_LIT).convert("RGBA"), BOX, TYRES, CABIN, LIGHTS_FRONT, LIGHTS_REAR, f10_doors)
 
 
 def pill(size, draw_text=None):
@@ -525,9 +538,14 @@ def arms():
 
 
 OLD_PILLS = ("tire0", "tire1", "tire2", "tire3", "cabin", "water", "oil", "gearbox", "gear", "battery", "exhaust")
-# where the wheel values (and the interior temperature) go in split screen: a point of the car picture and how far it is moved out
-SPLIT_AT = {"tire_fl": (TYRES[0], TIRE_OUT[0]), "tire_fr": (TYRES[1], TIRE_OUT[1]), "tire_rl": (TYRES[2], TIRE_OUT[0]),
-            "tire_rr": (TYRES[3], TIRE_OUT[1]), "cabin_temp": (CABIN, 0)}
+
+
+def split_at(car):
+    """where the wheel values (and the interior temperature) go in split screen: a point of the car picture and how far
+    it is moved out"""
+    tyres = car.tyres
+    return {"tire_fl": (tyres[0], TIRE_OUT[0]), "tire_fr": (tyres[1], TIRE_OUT[1]), "tire_rl": (tyres[2], TIRE_OUT[0]),
+            "tire_rr": (tyres[3], TIRE_OUT[1]), "cabin_temp": (car.cabin, 0)}
 
 
 def saved_data(path=POSITIONS):
@@ -545,6 +563,7 @@ class Panel(SportPanel):
         self.data = saved_data() if positions is None and texts is None else {}
         self.saved = saved_positions() if positions is None else positions
         self.texts = saved_texts() if texts is None else texts
+        self.car = cars.custom(self.data) or F10
         self.slots = {}     # name -> (x, y, width, height) of what the old pills are by default, in the full layout
         self.models = 200   # the next model number
         self.plan_text = ""   # plan.cfg, set by generate()
@@ -574,7 +593,7 @@ class Panel(SportPanel):
         """the places of the old pills when nothing is saved: top left corners in the full layout, and in split screen
         (wheels and interior) the points they follow; also the sizes of the old pictures (the editor shows them)"""
         def at(point):
-            return (*to_page(point, FULL[1], full_offset), *to_page(point, SPLIT[1], split_offset))
+            return (*to_page(point, FULL[1], full_offset, self.car), *to_page(point, SPLIT[1], split_offset, self.car))
 
         def corner(point, size, dy=0):
             fx, fy, sx, sy = at(point)
@@ -584,7 +603,7 @@ class Panel(SportPanel):
 
         centred = lambda point, size: (round(point[0] - size[0]/2), round(point[1] - size[1]/2))
         slots = {"ring": (RING_AT[0] - RING_CENTRE[0], RING_AT[1] - RING_CENTRE[1], *RING_SIZE)}
-        for i, point in enumerate(TYRES):
+        for i, point in enumerate(self.car.tyres):
             size = tire_geometry()["size"]
             slots["tire%d" % i] = (*map(round, corner(point, size, TIRE_OUT[i % 2])[0]), *size)
         size = cabin_geometry()["size"]
@@ -639,8 +658,8 @@ class Panel(SportPanel):
         return [order[k] if isinstance(order[k], tuple) else ("value", order[k]) for k in keys]
 
     def generate(self, target):
-        full, full_offset = backdrop(FULL[0], FULL[1], CAR_LEFT)
-        split, split_offset = backdrop(SPLIT[0], SPLIT[1])
+        full, full_offset = backdrop(FULL[0], FULL[1], CAR_LEFT, self.car)
+        split, split_offset = backdrop(SPLIT[0], SPLIT[1], car=self.car)
         self.slots = self.default_slots(full_offset, split_offset)
         things = self.arrangement()
         draw_texts(full, self.texts)
@@ -672,14 +691,15 @@ class Panel(SportPanel):
             self.add(number("dot_blank"), dpf_icons())
         fixed["doors"] = self.take(4)
         # the beams run off the left edge of the screen: what lies beyond it is cut away
-        cut = max(0, -round(to_page((LIGHTS_FRONT[0] - EXTRA, 0), FULL[1], full_offset)[0]))
-        front, rear = lights(LIGHTS_FRONT, FULL[1], True, cut), lights(LIGHTS_REAR, FULL[1], False)
+        cut = max(0, -round(to_page((self.car.lights_front[0] - EXTRA, 0), FULL[1], full_offset, self.car)[0]))
+        front = lights(self.car.lights_front, FULL[1], True, cut, self.car)
+        rear = lights(self.car.lights_rear, FULL[1], False, car=self.car)
         self.add(number("front_on"), [front, Image.new("RGBA", front.size)])
         self.add(number("rear_on"), [rear, Image.new("RGBA", rear.size)])
         self.doors = []   # per door model: the pictures and the page position, in the order of the models
         for layout_scale, offset in ((FULL[1], full_offset), (SPLIT[1], split_offset)):
             for side in range(2):
-                pictures_, start = door_pictures(side, layout_scale)
+                pictures_, start = door_pictures(side, layout_scale, self.car)
                 self.doors.append((pictures_, start, layout_scale, offset))
         for i, (frames, start, layout_scale, offset) in enumerate(self.doors):
             self.add(number("door_images") + 4 * i, frames)
@@ -707,7 +727,7 @@ class Panel(SportPanel):
     def layout(self, full_offset, split_offset, things, placed, fixed, full, split):
         # the open doors lie right over the car, below everything else
         for i, (frames, start, layout_scale, offset) in enumerate(self.doors):
-            x, y = to_page(start, layout_scale, offset)
+            x, y = to_page(start, layout_scale, offset, self.car)
             width, height = frames[0].size
             x, y = round(x), round(y)
             assert x >= 0
@@ -720,9 +740,9 @@ class Panel(SportPanel):
             self.place(fixed["doors"] + i, number("door_images") + 4 * i, x, y)
             self.split = False
         # the lights of the lit picture, in the full layout only
-        for model, image, area in ((fixed["lights_front"], number("front_off"), LIGHTS_FRONT),
-                                   (fixed["lights_rear"], number("rear_off"), LIGHTS_REAR)):
-            x, y = to_page((area[0] - (EXTRA if area is LIGHTS_FRONT else 0), area[1]), FULL[1], full_offset)
+        for model, image, area, beyond in ((fixed["lights_front"], number("front_off"), self.car.lights_front, EXTRA),
+                                           (fixed["lights_rear"], number("rear_off"), self.car.lights_rear, 0)):
+            x, y = to_page((area[0] - beyond, area[1]), FULL[1], full_offset, self.car)
             self.put(model, image, max(0, x), y)
         values = iter(placed)
         split_seen = set()
@@ -755,10 +775,11 @@ class Panel(SportPanel):
         y = min(max(spec["y"], 0), 374 - height)
         # in split screen the wheels and the interior temperature follow the car (the first value of each)
         sx = sy = None
-        if spec["metric"] in SPLIT_AT and spec["metric"] not in split_seen:
+        follows = split_at(self.car)
+        if spec["metric"] in follows and spec["metric"] not in split_seen:
             split_seen.add(spec["metric"])
-            point, dy = SPLIT_AT[spec["metric"]]
-            px, py = to_page(point, SPLIT[1], split_offset)
+            point, dy = follows[spec["metric"]]
+            px, py = to_page(point, SPLIT[1], split_offset, self.car)
             sx, sy = min(max(px - width/2, 0), 690 - width), min(max(py - height/2 + dy, 0), 374 - height)
         if not spec["pill"]:   # the name and the unit are drawn into the picture of the car
             plan.draw_texts(full, geo["texts"], (x, y), spec["opacity"])

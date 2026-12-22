@@ -41,6 +41,18 @@ def sample(pill, parts):
     return picture
 
 
+def webp(image):
+    buffer = io.BytesIO()
+    image.save(buffer, "WEBP", quality=90)
+    return "data:image/webp;base64," + base64.b64encode(buffer.getvalue()).decode()
+
+
+def built_in_car():
+    """the F10 in the form the editor keeps any car in, to show its doors and lights behind the values"""
+    doors = [L.door_layer(L.DOOR_FILES[k][side], L.DOOR_AREA[side]) for k in ("front", "rear") for side in (0, 1)]
+    return {"box": list(L.BOX), "off": webp(L.SOURCE), "lit": webp(L.F10.lit), "doors": [webp(d) for d in doors]}
+
+
 def pictures():
     """each item as it looks in the app with a sample value"""
     big, small, soot = (list(L.digits(L.WHITE, kind)) for kind in ("normal", "small", "soot"))
@@ -110,7 +122,9 @@ def main():
     font = lambda weight: "data:font/ttf;base64," + base64.b64encode((FONTS / f"SairaCondensed-{weight}.ttf").read_bytes()).decode()
     ascent, descent = L.font(100).getmetrics()
     html = (HERE / "editor.template.html").read_text(encoding="utf-8")
-    for key, value in (("__BACKDROP__", png(black.convert("RGB"))), ("__ITEMS__", json.dumps(items)),
+    car = (HERE / "car.js").read_text(encoding="utf-8")
+    car = car.replace("__CARVIEW__", json.dumps({"scale": L.FULL[1], "left": L.CAR_LEFT})).replace("__F10CAR__", json.dumps(built_in_car()))
+    for key, value in (("__CAR_JS__", car), ("__BACKDROP__", png(black.convert("RGB"))), ("__ITEMS__", json.dumps(items)),
                        ("__VALUES__", json.dumps(values)), ("__INITIAL__", json.dumps(initial)),
                        ("__COLORS__", json.dumps(L.TEXT_COLORS)),
                        ("__FONT_MEDIUM__", font("Medium")), ("__FONT_BOLD__", font("Bold")),

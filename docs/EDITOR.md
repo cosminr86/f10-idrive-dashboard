@@ -29,6 +29,8 @@ What you can change:
 - **App name** in the iDrive menu (up to 24 characters).
 - Named layouts kept in the browser, undo/redo, copy/paste, order and lock.
 
+- **Another car** in the background, with its open doors and lights: [CARS.md](CARS.md).
+
 The counter shows the images the page uses. iDrive draws only 60 per page: a value costs one per digit, plus one for
 its pill. Saving is blocked above the limit.
 

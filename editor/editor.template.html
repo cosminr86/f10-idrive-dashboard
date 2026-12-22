@@ -61,6 +61,14 @@
   .sep { width: 1px; align-self: stretch; background: #3a414c; margin: 0 4px; }
   .rule { display: flex; gap: 6px; align-items: center; }
   .hidden { display: none !important; }
+  #carPanel { margin: 0 20px 8px; background: #1b1f26; border: 1px solid #323945; border-radius: 8px; padding: 8px 12px; }
+  #carPanel .hint, #carPanel .bar { margin: 0 0 6px; }
+  #carPanel table { margin: 0 0 8px; min-width: 0; }
+  #carBusy { color: #ff9a52; }
+  .mark { position: absolute; width: 11px; height: 11px; margin: -7px 0 0 -7px; border: 2px solid #fff; border-radius: 50%; cursor: grab; z-index: 30; }
+  .mark.wheel { background: #2f8fff; } .mark.door { background: #ff7a1a; } .mark.lamp { background: #ffd21a; }
+  .markLines { position: absolute; left: 0; top: 0; width: 1024px; height: 374px; pointer-events: none; z-index: 29; }
+  .markLines line { stroke: #ff7a1a; stroke-width: 1.5; stroke-dasharray: 4 3; }
 </style>
 </head>
 <body>
@@ -84,6 +92,27 @@
   <b>App name in the menu</b>
   <input type="text" id="appName" maxlength="24" style="width:170px" title="shown in the Vehicle information menu and as the page title">
   <span class="hint" style="margin:0">no accented letters, at most 24 characters</span>
+</div>
+
+<div class="bar">
+  <b>Car</b>
+  <span id="carName">BMW F10 (built in)</span>
+  <button id="carOpen">Another car...</button>
+  <button id="carBack" class="hidden">Back to the F10</button>
+  <span class="sep"></span>
+  <label><input type="checkbox" id="seeDoors"> show doors open</label>
+  <label><input type="checkbox" id="seeLights"> show lights on</label>
+  <span id="carBusy"></span>
+</div>
+<div id="carPanel" class="hidden">
+  <p class="hint">The car seen <b>straight from above</b>, nose to the <b>left</b>, driver's side at the <b>bottom</b>; transparent or black background;
+    1344 x 756 pixels or larger. Only the first picture is needed. The others must be the <b>same picture</b> with one change each;
+    what you do not give is drawn for you. Choose the first picture before the others.</p>
+  <table id="carSlots"></table>
+  <div class="bar" id="carTools">
+    <label><input type="checkbox" id="carPoints"> adjust points (blue: wheels and cabin, orange: hinge and end of each door, yellow: lamps)</label>
+    <span>Drawn doors open <input type="range" id="doorAngle" min="10" max="45" step="1" value="24"> <span id="doorAngleV">24&deg;</span></span>
+  </div>
 </div>
 
 <div id="wrap"><div id="zoomer"><div id="stage"><div id="gridov"></div><div id="band"></div></div></div></div>
@@ -206,6 +235,9 @@
   per page, so when the counter is full, delete something before adding more.</p>
 <textarea id="out" readonly></textarea>
 <table id="list"><thead><tr><th>Element (the last one is on top)</th><th>x</th><th>y</th><th></th></tr></thead><tbody></tbody></table>
+<script>
+__CAR_JS__
+</script>
 <script>
 const FIXED = __ITEMS__;
 const CATALOG = __VALUES__;
@@ -889,9 +921,11 @@ $("lDel").onclick = () => {
   const all = allLayouts(), n = $("lSel").value; if (!(n in all)) return;
   delete all[n]; localStorage.setItem(LAYOUTS, JSON.stringify(all)); listLayouts(); say("Deleted: " + n);
 };
-function text() { return JSON.stringify(state(), null, 2) + "\n"; }
-$("save").onclick = () => {
+// the file: the arrangement and, when another car is chosen, that car with its pictures
+function text() { return JSON.stringify(Object.assign(state(), Car.data() ? {car: Car.data()} : {}), null, 2) + "\n"; }
+$("save").onclick = async () => {
   if (budget() > BUDGET) { say("Too many images: delete something."); return; }
+  await Car.idle();
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text()], {type: "application/json"}));
   a.download = "layout.json"; a.click();
@@ -904,7 +938,7 @@ $("copy").onclick = async () => {
 };
 $("load").onchange = async ev => {
   const file = ev.target.files[0]; if (!file) return;
-  try { const o = JSON.parse(await file.text()); if (!o || typeof o !== "object") throw 0; restore(o); save(); say("Loaded."); }
+  try { const o = JSON.parse(await file.text()); if (!o || typeof o !== "object") throw 0; restore(o); save(); await Car.load(o.car); say("Loaded."); }
   catch (e) { say("This file cannot be used."); }
   ev.target.value = "";
 };
@@ -924,6 +958,7 @@ Promise.all([document.fonts.load("500 20px Saira"), document.fonts.load("700 20p
     if (mine && typeof mine === "object") start = mine;
   } catch (e) {}
   listLayouts(); restore(start);
+  Car.start(INITIAL && INITIAL.car);
   ready = true; fit(); paintGrid(); showFrom(); save();
   hist = [hist[hi]]; hi = 0; syncHistory();
 });
