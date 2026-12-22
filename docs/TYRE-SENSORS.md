@@ -78,8 +78,8 @@ short drive.
 ## Using another module with the dashboard
 
 [`apps/car-f10/extra-ids.cfg`](../apps/car-f10/extra-ids.cfg) holds identifiers to try when the built-in one is not
-known to the car. It is read **when the app is built** (see [BUILD.md](BUILD.md)); the ready-made package of release
-v1.1.0 does not include it. One line per value:
+known to the car. It is read **when the app is built** (see [BUILD.md](BUILD.md)); the ready-made package comes with the
+list of this repository from release v1.2.0 (to change the list you have to build). One line per value:
 
 ```
 # name address identifier

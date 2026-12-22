@@ -57,8 +57,7 @@ built (not in the ready-made package yet).
 
 Drag the values where you want them, add free texts, pick colours and thresholds. From v1.1.0 the ready-made package has the editor
 in it: arrange, save, **Use a saved layout...**, **Install**. No build is needed. See [docs/EDITOR.md](docs/EDITOR.md).
-The editor can also put [another car](docs/CARS.md) in the background, with its open doors and lights (in the sources; not in
-the v1.1.0 package).
+From v1.2.0 it can also put [another car](docs/CARS.md) in the background, with its open doors and lights.
 
 ## Getting started
 

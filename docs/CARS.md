@@ -49,8 +49,8 @@ The two can be mixed door by door.
 5. Arrange the values and press **Save layout.json**. The pictures travel inside that file.
 6. In the installer press **Use a saved layout...**, then **Install**.
 
-**Back to the F10** removes your car from the layout. This needs a version of the installer that knows other cars: the
-ready-made package v1.1.0 does not (it keeps drawing the F10); [build from source](BUILD.md) or use a later release.
+**Back to the F10** removes your car from the layout. Other cars need the ready-made package **v1.2.0 or later** (or the
+current sources): the v1.1.0 package keeps drawing the F10 without saying anything.
 
 ## Making the pictures with an image generator
 

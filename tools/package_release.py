@@ -66,6 +66,8 @@ Your own layout (optional)
   2. Press "Use a saved layout..." and choose that file (usually in Downloads). It takes up to a minute.
   3. Press "2. Install" and restart iDrive as above.
   "Original layout" brings back the page as it came.
+  In the editor, "Another car..." puts your own car in the background; which pictures it needs:
+  {repository}/blob/{version}/docs/CARS.md
 
 Remove it
   Press "Uninstall", restart iDrive, press "Uninstall" again.
