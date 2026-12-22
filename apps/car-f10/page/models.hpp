@@ -3,15 +3,12 @@
 #ifndef APPS_CAR_F10_PAGE_MODELS_HPP
 #define APPS_CAR_F10_PAGE_MODELS_HPP
 #include "apps/car-f10/page/dpf_logic.hpp"
-#ifdef CAR_F10_PLAN
-#include CAR_F10_PLAN   // the host tests use a plan of their own
-#else
-#include "apps/car-f10/page/plan.hpp"
-#endif
+#include "apps/car-f10/page/plan_types.hpp"
 #include "platform/sport-page/images.hpp"
 #include "platform/sport-page/samples.hpp"
 #include "platform/sport-page/screen.hpp"
 #include <stdlib.h>
+#include <string.h>
 
 namespace sport_page {
 // a reading in tenths or whole units, valid while its stamp is set
@@ -39,7 +36,10 @@ struct Inputs {
 
 // The page: the models of the plan (see plan_types.hpp and panel/layout.py: the values the user placed with the editor,
 // the lights, the open doors, the filter and, if it was kept, the G circle) and the installed image each one shows.
-template<class P> struct BoardOf : ImageSet<P::first, P::first + P::models - 1> {
+struct Board : ImageSet<plan_first, plan_first + plan_max_models - 1> {
+    explicit Board(const PlanData& p) : plan(p) { memset(this->ids, 0, sizeof this->ids); }
+    const PlanData& plan;
+
     enum Static { backdrop = 260, backdrop_split = 261 };
     // installed image ids (the pictures of the values are numbered by the plan)
     enum Image {
@@ -124,20 +124,18 @@ template<class P> struct BoardOf : ImageSet<P::first, P::first + P::models - 1> 
     }
 
 private:
-    typedef P Plan;
-
     void hide() {
-        if (Plan::ring) {
-            this->at(Plan::ring) = ring_blank;
-            this->at(Plan::arms) = arm_hidden + 1; this->at(Plan::arms + 1) = arm_hidden + 1;   // accelerating and braking point up and down
-            this->at(Plan::arms + 2) = arm_hidden; this->at(Plan::arms + 3) = arm_hidden;
+        if (plan.ring) {
+            this->at(plan.ring) = ring_blank;
+            this->at(plan.arms) = arm_hidden + 1; this->at(plan.arms + 1) = arm_hidden + 1;   // accelerating and braking point up and down
+            this->at(plan.arms + 2) = arm_hidden; this->at(plan.arms + 3) = arm_hidden;
         }
-        if (Plan::lights_front) { this->at(Plan::lights_front) = front_off; this->at(Plan::lights_rear) = rear_off; }
-        if (Plan::dpf_pill) {
-            this->at(Plan::dpf_pill) = dpf_blank; this->at(Plan::dpf_dot) = dot_blank;
-            for (unsigned c = 0; c < 3; ++c) this->at(Plan::soot + c) = soot_digits + nothing;
+        if (plan.lights_front) { this->at(plan.lights_front) = front_off; this->at(plan.lights_rear) = rear_off; }
+        if (plan.dpf_pill) {
+            this->at(plan.dpf_pill) = dpf_blank; this->at(plan.dpf_dot) = dot_blank;
+            for (unsigned c = 0; c < 3; ++c) this->at(plan.soot + c) = soot_digits + nothing;
         }
-        if (Plan::doors) for (unsigned i = 0; i < 4; ++i) this->at(Plan::doors + i) = door_images + 4 * i;
+        if (plan.doors) for (unsigned i = 0; i < 4; ++i) this->at(plan.doors + i) = door_images + 4 * i;
     }
 
     unsigned arm(unsigned set, int mg, int peak_mg) {
@@ -148,46 +146,44 @@ private:
     }
 
     void drive(const Inputs& in) {
-        if (Plan::ring) {
-            this->at(Plan::ring) = ring_image;
+        if (plan.ring) {
+            this->at(plan.ring) = ring_image;
             const bool lat = in.lateral_mg.ok(), lon = in.longitudinal_mg.ok();
             const int right = lat ? in.lateral_mg.value : 0, accel = lon ? in.longitudinal_mg.value : 0;
-            this->at(Plan::arms) = arm(0, accel, in.peak_mg[0]);
-            this->at(Plan::arms + 1) = arm(1, -accel, in.peak_mg[1]);
-            this->at(Plan::arms + 2) = arm(2, right, in.peak_mg[2]);
-            this->at(Plan::arms + 3) = arm(3, -right, in.peak_mg[3]);
+            this->at(plan.arms) = arm(0, accel, in.peak_mg[0]);
+            this->at(plan.arms + 1) = arm(1, -accel, in.peak_mg[1]);
+            this->at(plan.arms + 2) = arm(2, right, in.peak_mg[2]);
+            this->at(plan.arms + 3) = arm(3, -right, in.peak_mg[3]);
         }
-        if (unsigned(Plan::lights_front) && in.lights.ok() && in.lights.value >= lights_on) {
-            this->at(Plan::lights_front) = front_on; this->at(Plan::lights_rear) = rear_on;
+        if (plan.lights_front && in.lights.ok() && in.lights.value >= lights_on) {
+            this->at(plan.lights_front) = front_on; this->at(plan.lights_rear) = rear_on;
         }
     }
 
     void values(const Inputs& in) {
-        for (unsigned i = 0; i < unsigned(Plan::count); ++i) value(Plan::values()[i], in);
+        for (unsigned i = 0; i < plan.count; ++i) value(plan.values[i], in);
     }
 
     // a door is open when its switch reports anything but 0; one picture per side, in both layouts
     void doors_open(const Inputs& in) {
-        if (!Plan::doors) return;
+        if (!plan.doors) return;
         for (unsigned side = 0; side < 2; ++side) {
             const unsigned state = (in.door[side].ok() && in.door[side].value != 0 ? 1u : 0u) |
                                    (in.door[2 + side].ok() && in.door[2 + side].value != 0 ? 2u : 0u);
-            this->at(Plan::doors + side) = door_images + 4 * side + state;
-            this->at(Plan::doors + 2 + side) = door_images + 4 * (2 + side) + state;
+            this->at(plan.doors + side) = door_images + 4 * side + state;
+            this->at(plan.doors + 2 + side) = door_images + 4 * (2 + side) + state;
         }
     }
 
     // the particulate filter: a picture in the colour of its state, with the soot figures on it
     void engine(const Inputs& in) {
-        if (!Plan::dpf_pill) return;
+        if (!plan.dpf_pill) return;
         dpf::Sample s = {in.soot.ok(), double(in.soot.value), false, false, in.exhaust.ok(), double(in.exhaust.value)};
         const dpf::State state = dpf::classify(dpf::Config(), s);
-        this->at(Plan::dpf_pill) = dpf_pill_image;
-        this->at(Plan::dpf_dot) = state == dpf::DPF_UNKNOWN ? dot_gray : state >= dpf::DPF_FULL ? dot_red : dot_green;
-        this->number(Plan::soot, soot_digits, 3, in.soot.value, in.soot.ok());
+        this->at(plan.dpf_pill) = dpf_pill_image;
+        this->at(plan.dpf_dot) = state == dpf::DPF_UNKNOWN ? dot_gray : state >= dpf::DPF_FULL ? dot_red : dot_green;
+        this->number(plan.soot, soot_digits, 3, in.soot.value, in.soot.ok());
     }
 };
-
-typedef BoardOf<GeneratedPlan> Board;
 }
 #endif

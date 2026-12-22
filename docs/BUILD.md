@@ -1,6 +1,6 @@
 # Building
 
-You only need this to change the app (your own layout, for example). To just install it, use the ready-made package
+You only need this to change the code of the app. To just install it, or to use your own layout, use the ready-made package
 from [Releases](https://github.com/cosminr86/f10-idrive-dashboard/releases).
 
 ## Requirements
@@ -31,8 +31,11 @@ python -B apps\car-f10\build.py
 To take the libraries from another folder, add `--fw <folder>`.
 
 This compiles the page library and the reader, draws every picture from `apps/car-f10/panel/layout.json`, writes the
-table the page follows (`apps/car-f10/page/plan.hpp`) and packs the result into `build/car-f10/page/`. The installer
-takes the files from `build/car-f10/page/payload/`.
+table the page follows (`plan.cfg`, read by the page library when iDrive loads it) and packs the result into
+`build/car-f10/page/`. The installer takes the files from `build/car-f10/page/payload/`.
+
+What follows the layout can be made again without QNX (`apps/car-f10/make_layout.py`, Python with Pillow); that is what
+**Use a saved layout...** in the installer window does.
 
 ## Making the ready-made package
 
@@ -42,8 +45,8 @@ After a build, with the sources committed:
 python -B tools\package_release.py v1.0.0
 ```
 
-It writes `build\release\F10-Dashboard-v1.0.0-windows-x64.zip`: the built app, the installer window and a copy of the
-Python that ran the script (with tkinter and paramiko). Publish it on a release whose tag is the commit it was made
+It writes `build\release\F10-Dashboard-v1.0.0-windows-x64.zip`: the built app, the installer window, the layout editor
+and a copy of the Python that ran the script (with tkinter, paramiko and Pillow). Publish it on a release whose tag is the commit it was made
 from. The reader inside is for noncommercial use only ([LICENSE.md](../LICENSE.md)).
 
 ## Limits the build enforces
@@ -59,7 +62,12 @@ python tests\run_tests.py
 ```
 
 `tools/preview.py` renders the full and split screens to a PNG. Its third argument sets which picture each model shows;
-`tests/scene_car_page.cpp` prints such a list for sample readings:
+`tests/scene_car_page.cpp` prints such a list for sample readings. It reads the plan of the layout from
+`build/car-f10/page/payload/plan.cfg`, so build first, or make just that:
+
+```powershell
+python -B apps\car-f10\make_layout.py --out build\car-f10\page\payload
+```
 
 ```powershell
 python -m ziglang c++ -std=c++11 -include tests\host-stub.h -I . -I tests tests\scene_car_page.cpp -o scene.exe

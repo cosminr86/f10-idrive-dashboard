@@ -68,7 +68,7 @@
   <h1>Arrange the values on the car</h1>
   <p class="tip">Drag each element where you want it (or select it and use the arrow keys: 1 px, 10 px with Shift).
      The app's built-in pills (tyres, temperatures, gear, battery, exhaust) are edited like the values you add.
-     When you are happy press <b>Save</b>, copy the file to <code>apps/car-f10/panel/layout.json</code> and rebuild. The split-screen layout stays automatic.</p>
+     When you are happy press <b>Save</b>, then <b>Use a saved layout...</b> in the installer and <b>Install</b>. The split-screen layout stays automatic.</p>
 </header>
 <datalist id="sizes"><option value="14"><option value="18"><option value="24"><option value="32"><option value="40"><option value="48"><option value="60"><option value="80"></datalist>
 
@@ -895,7 +895,7 @@ $("save").onclick = () => {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text()], {type: "application/json"}));
   a.download = "layout.json"; a.click();
-  say("Saved layout.json (in Downloads). Copy it to apps/car-f10/panel/ and rebuild.");
+  say("Saved layout.json (in Downloads). In the installer press Use a saved layout, then Install.");
 };
 $("copy").onclick = async () => {
   const box = $("out"); box.style.display = "block"; box.value = text();

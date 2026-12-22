@@ -1,7 +1,8 @@
-// prints "model=image," for a lit scene of the real page plan (page/plan.hpp), for bmw-f10-apps/preview.py:
+// prints "model=image," for a lit scene of the real page plan (the plan.cfg of the build), for tools/preview.py:
 //   scene_car_page [doors|blank] -> sample readings (doors open); blank: the no-data page
 #define PLATFORM_SPORT_PAGE_LAUNCH_HPP
 namespace sport_page { static inline int launch(const char*) { return 0; } static inline bool alive(int) { return false; } }
+#define CAR_F10_PLAN_PATH "build/car-f10/page/payload/plan.cfg"   // run from the repository folder
 #include "apps/car-f10/page/car.hpp"
 #include <stdio.h>
 #include <string.h>

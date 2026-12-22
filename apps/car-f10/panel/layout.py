@@ -21,7 +21,6 @@ CAR_SOURCE = HERE / "car.png"                # the car with its lights off
 CAR_LIT = HERE / "car-lights-on.png"          # the same picture with the head and tail lights on
 # the installed image numbers are the ones in page/models.hpp (the models and the pictures of the values are numbered by plan.py)
 HEADER = (HERE.parent / "page/models.hpp").read_text()
-PLAN_HEADER = HERE.parent / "page/plan.hpp"
 
 
 def number(name):
@@ -548,7 +547,7 @@ class Panel(SportPanel):
         self.texts = saved_texts() if texts is None else texts
         self.slots = {}     # name -> (x, y, width, height) of what the old pills are by default, in the full layout
         self.models = 200   # the next model number
-        self.write_plan = positions is None and texts is None
+        self.plan_text = ""   # plan.cfg, set by generate()
 
     def spot(self, name, default, size):
         """where a drawing (the G circle, the filter) goes in the full layout: the user's place, kept on the page, or the default"""
@@ -702,10 +701,7 @@ class Panel(SportPanel):
         if count + 2 > 60:
             raise ValueError("the page has %d images, 60 is all iDrive draws: delete something in the editor" % (count + 2))
         self.layout(full_offset, split_offset, things, placed, fixed, full, split)
-        if self.write_plan:
-            text = plan.header({"models": count, "fixed": fixed, "values": rows})
-            if not PLAN_HEADER.exists() or PLAN_HEADER.read_text(encoding="utf-8") != text:
-                PLAN_HEADER.write_text(text, encoding="utf-8", newline="\n")
+        self.plan_text = plan.text({"models": count, "fixed": fixed, "values": rows})
         return self.save(target)
 
     def layout(self, full_offset, split_offset, things, placed, fixed, full, split):

@@ -1,12 +1,22 @@
 # Layout editor
 
-Double-click `editor\EDITOR.cmd`, or run `python -B editor\editor.py` and open `editor\EDITOR.html` in a browser. It
-uses the same pictures and the same geometry as the app, so what you see is what the car draws.
+**With the ready-made package, v1.1.0 or later** (nothing to build):
 
-1. Drag the elements (or use the arrow keys: 1 px, 10 px with Shift). Snapping, guides, a grid and align/space buttons
+1. In the installer window press **Open the editor**. It opens in your browser.
+2. Drag the elements (or use the arrow keys: 1 px, 10 px with Shift). Snapping, guides, a grid and align/space buttons
    help with placement.
-2. Press **Save layout.json**.
-3. Copy the file to `apps\car-f10\panel\layout.json`, [build](BUILD.md) and [install](INSTALL.md) again.
+3. Press **Save layout.json** (it lands in Downloads).
+4. Back in the installer press **Use a saved layout...** and choose the file. The pictures are drawn again, which takes
+   up to a minute. If iDrive could not show the layout, the reason is said and the previous one is kept.
+5. Press **Install**, then restart iDrive as after any install.
+
+**Original layout** brings back the page as the package came.
+
+**From source:** double-click `editor\EDITOR.cmd`, or run `python -B editor\editor.py` and open `editor\EDITOR.html`.
+Save, then either use **Use a saved layout...** in `installer\launcher.pyw` after a build, or copy the file to
+`apps\car-f10\panel\layout.json` and [build](BUILD.md) and [install](INSTALL.md) again.
+
+The editor uses the same pictures and the same geometry as the app, so what you see is what the car draws.
 
 What you can change:
 

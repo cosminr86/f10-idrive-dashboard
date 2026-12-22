@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # The values of the car page as the editor describes them (the "values" of layout.json): what each one looks like
 # (the same geometry as renderValue() in editor/editor.template.html), the pictures it needs and the table
-# (page/plan.hpp) the page code follows. A value is a row of digit cells (one image model each, from a set of 12 pictures
+# (plan.cfg, read by page/plan_file.hpp) the page code follows. A value is a row of digit cells (one image model each, from a set of 12 pictures
 # per height and colour: 0-9, a minus and nothing), perhaps a pill behind it (one model), and texts (name, unit) that are
 # drawn into the pill or, without a pill, into the picture of the car, so they cost no model.
 import json
@@ -235,30 +235,20 @@ def plan_value(v, geo, pictures, models, pill_model):
             "rules": [(rule["op"] == "<=", limit(rule, dec), colours.index(rule["color"])) for rule in v["rules"]]}
 
 
-def header(plan):
-    """page/plan.hpp for the page code"""
-    lines = ["// SPDX-License-Identifier: GPL-3.0-only",
-             "// made by panel/layout.py from panel/layout.json (build.py writes it): do not edit",
-             "#ifndef APPS_CAR_F10_PAGE_PLAN_HPP", "#define APPS_CAR_F10_PAGE_PLAN_HPP",
-             '#include "apps/car-f10/page/plan_types.hpp"', "", "namespace sport_page {", "struct GeneratedPlan {"]
-    lines.append("    enum { first = 200, models = %d };" % plan["models"])
+def text(plan):
+    """plan.cfg, the table the page reads (page/plan_file.hpp)"""
+    lines = ["F10PLAN 1", "models %d" % plan["models"]]
     for name in ("ring", "arms", "lights_front", "lights_rear", "dpf_pill", "dpf_dot", "soot", "doors"):
-        lines.append("    enum { %s = %d };   // 0: not on the page" % (name, plan["fixed"].get(name, 0)))
-    lines.append("    enum { count = %d };" % len(plan["values"]))
-    lines.append("    static const PlanValue* values() {")
-    lines.append("        static const PlanValue table[] = {")
+        lines.append("%s %d" % (name, plan["fixed"].get(name, 0)))   # 0: not on the page
     for v in plan["values"]:
         sets = (v["sets"] + [0] * MAX_SETS)[:MAX_SETS]
         psets = (v["psets"] + [0] * MAX_SETS)[:MAX_SETS]
         rules = (v["rules"] + [(False, 0, 0)] * MAX_RULES)[:MAX_RULES]
-        lines.append("            {%s, %d, %d, %d, %d, %d, %d, {%s}, {%s}, %d, {%s}}," % (
-            SHOWN_NAME[v["shown"]], v["cells"], v["decimals"], v["point"], v["pill_model"], v["pill_image"],
-            v["first_cell"], ", ".join(map(str, sets)), ", ".join(map(str, psets)), len(v["rules"]),
-            ", ".join("{%s, %d, %d}" % ("true" if r[0] else "false", r[1], r[2]) for r in rules)))
-    if not plan["values"]:
-        lines.append("            {kCabin, 0, 0, -1, 0, 0, 0, {0}, {0}, 0, {{false, 0, 0}}},")
-    lines += ["        };", "        return table;", "    }", "};", "}", "#endif", ""]
-    return "\n".join(lines)
+        row = [ORDER.index(v["shown"]), v["cells"], v["decimals"], v["point"], v["pill_model"], v["pill_image"],
+               v["first_cell"], *sets, *psets, len(v["rules"]), *(int(x) for rule in rules for x in rule)]
+        lines.append("value " + " ".join(map(str, row)))
+    lines.append("end %d" % len(plan["values"]))
+    return "\n".join(lines) + "\n"
 
 
-SHOWN_NAME = {name: name for name in SHOWN.values()}
+ORDER = list(SHOWN.values())   # the numbers of the enumerators of Shown in page/plan_types.hpp

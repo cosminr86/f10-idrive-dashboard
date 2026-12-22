@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Make the ready-to-use Windows zip of a release: the built app, the installer window and a copy of Python, so that
-the person installing needs neither Python nor QNX.
+"""Make the ready-to-use Windows zip of a release: the built app, the installer window, the layout editor and a copy of
+Python, so that the person installing needs neither Python nor QNX.
 
 usage: python tools/package_release.py VERSION [--build build/car-f10]
 
-Run it after apps/car-f10/build.py, with a Windows Python that has tkinter and paramiko: that Python and those packages
-are what goes into the zip. The sources must be committed, because the zip names the commit it was made from.
+Run it after apps/car-f10/build.py, with a Windows Python that has tkinter, paramiko and Pillow: that Python and those
+packages are what goes into the zip. The sources must be committed, because the zip names the commit it was made from.
 """
 import argparse
 import importlib.metadata
@@ -22,13 +22,21 @@ from dashboard import FILES  # noqa: E402
 
 REPOSITORY = "https://github.com/cosminr86/f10-idrive-dashboard"
 NAME = "F10-Dashboard"
-# paramiko and what it needs
-PACKAGES = ("paramiko", "cryptography", "bcrypt", "pynacl", "cffi", "pycparser")
+# paramiko and what it needs, and Pillow for the layout
+PACKAGES = ("paramiko", "cryptography", "bcrypt", "pynacl", "cffi", "pycparser", "pillow")
+# what the installer and the editor need of this repository; app/ keeps the same folders
+APP = ("installer/launcher.pyw", "installer/dashboard.py", "installer/layouts.py", "installer/tested-libs.txt",
+       "editor/editor.py", "editor/editor.template.html",
+       "apps/car-f10/make_layout.py", "apps/car-f10/page/models.hpp", "apps/car-f10/page/template.xml",
+       "apps/car-f10/panel/*.py", "apps/car-f10/panel/*.json", "apps/car-f10/panel/*.png",
+       "platform/sport-page/panel/*.py", "platform/sport-page/panel/fonts/*",
+       "tools/build/idrive_page.py", "tools/build/first_start_notice.py", "tools/build/split_screen.py",
+       "tools/build/elf_symbols.py", "tools/build/qnx_toolchain.py")
 # parts of Python's library the window and the installer never use
 SKIP = {"__pycache__", "site-packages", "test", "tests", "idlelib", "turtledemo", "ensurepip", "venv", "pydoc_data"}
 LICENSES = ("NOTICE.md", "LICENSE.md", "LICENSE-GPL-3.0.txt", "LICENSE-PolyForm-Noncommercial-1.0.0.md")
 
-START = '@echo off\r\nstart "" "%~dp0runtime\\pythonw.exe" "%~dp0app\\launcher.pyw"\r\n'
+START = '@echo off\r\nstart "" "%~dp0runtime\\pythonw.exe" "%~dp0app\\installer\\launcher.pyw"\r\n'
 
 READ_ME = """F10 iDrive Dashboard {version} - read this first
 =================================================
@@ -52,6 +60,12 @@ Steps
   6. Leave it on for at least 5 minutes without restarting, or the app switches itself off.
   7. Press OK on "Checking new apps for stability", then open Vehicle information > Dashboard.
   8. CHECK THE REVERSE CAMERA AND THE PARKING SENSORS before you drive off.
+
+Your own layout (optional)
+  1. Press "Open the editor", arrange the page in the browser and press "Save layout.json" there.
+  2. Press "Use a saved layout..." and choose that file (usually in Downloads). It takes up to a minute.
+  3. Press "2. Install" and restart iDrive as above.
+  "Original layout" brings back the page as it came.
 
 Remove it
   Press "Uninstall", restart iDrive, press "Uninstall" again.
@@ -119,12 +133,19 @@ def main():
     if folder.exists():
         shutil.rmtree(folder)
     app = folder / "app"
-    (app / "payload").mkdir(parents=True)
-    for name in ("launcher.pyw", "dashboard.py", "tested-libs.txt"):
-        shutil.copy2(ROOT / "installer" / name, app / name)
+    for pattern in APP:
+        found = [path for path in sorted(ROOT.glob(pattern)) if path.is_file()]
+        if not found:
+            sys.exit(f"Missing in the sources: {pattern}")
+        for path in found:
+            target = app / path.relative_to(ROOT)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target)
+    shutil.copy2(ROOT / "apps/car-f10/panel/layout.json", app / "apps/car-f10/panel/layout.default.json")
+    (app / "payload").mkdir()
     for name in FILES + ["symbols.txt"]:
         shutil.copy2(payload / name, app / "payload" / name)
-    shutil.copy2(symbols, app / "reader-symbols.txt")
+    shutil.copy2(symbols, app / "payload/reader-symbols.txt")
     for name in LICENSES:
         shutil.copy2(ROOT / name, folder / name)
     shutil.copy2(ROOT / "platform/sport-page/panel/fonts/OFL.txt", folder / "LICENSE-SairaCondensed-OFL.txt")
@@ -137,7 +158,7 @@ def main():
         f"Commit: {git('rev-parse', 'HEAD')}{' (with uncommitted changes: TEST PACKAGE)' if dirty else ''}\n"
         "The app is built from those sources with the QNX SDP 6.5.0; no BMW or QNX software is included.\n"
         "runtime/ is Python (PSF license, runtime/LICENSE.txt) with paramiko (LGPL-2.1), cryptography, bcrypt,\n"
-        "PyNaCl, cffi and pycparser; their licenses are in runtime/Lib/site-packages/*.dist-info.\n",
+        "PyNaCl, cffi, pycparser and Pillow; their licenses are in runtime/Lib/site-packages/*.dist-info.\n",
         encoding="utf-8", newline="\r\n")
     runtime(folder / "runtime")
 

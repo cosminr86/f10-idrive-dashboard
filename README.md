@@ -51,8 +51,8 @@ Behaviour:
 
 ## Layout editor
 
-Drag the values where you want them, add free texts, pick colours and thresholds, then rebuild.
-See [docs/EDITOR.md](docs/EDITOR.md).
+Drag the values where you want them, add free texts, pick colours and thresholds. From v1.1.0 the ready-made package has the editor
+in it: arrange, save, **Use a saved layout...**, **Install**. No build is needed. See [docs/EDITOR.md](docs/EDITOR.md).
 
 ## Getting started
 
@@ -61,9 +61,9 @@ Your NBT needs root SSH access and two coding options, and you need an ENET cabl
 
 - **Ready-made (Windows, nothing to install):** download `F10-Dashboard-<version>-windows-x64.zip` from
   [Releases](https://github.com/cosminr86/f10-idrive-dashboard/releases), extract it, double-click
-  **Start Dashboard Installer** and follow `README-FIRST.txt`.
+  **Start Dashboard Installer** and follow `README-FIRST.txt`. From v1.1.0 it includes the layout editor.
 - **From source:** [build](docs/BUILD.md) the app (you need the QNX SDP 6.5.0 and two libraries from your own head
-  unit), then [install](docs/INSTALL.md) it. This is the way to use your own layout from the editor.
+  unit), then [install](docs/INSTALL.md) it. You only need this to change the code.
 
 Tests run on any PC with Python, without BMW files:
 

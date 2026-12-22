@@ -3,6 +3,7 @@
 #ifndef APPS_CAR_F10_PAGE_CAR_HPP
 #define APPS_CAR_F10_PAGE_CAR_HPP
 #include "apps/car-f10/page/models.hpp"
+#include "apps/car-f10/page/plan_file.hpp"
 #include "apps/car-f10/reader/wire.hpp"
 #include "apps/car-f10/dids.hpp"
 #include "platform/sport-page/launch.hpp"
@@ -11,12 +12,19 @@
 #include "platform/sport-page/session.hpp"
 #include "platform/sport-page/value.hpp"
 
+#ifndef CAR_F10_PLAN_PATH
+#define CAR_F10_PLAN_PATH "/var/opt/hmi/data/rw/Plugins/CarF10/plan.cfg"
+#endif
+
 namespace sport_page {
 class Car : public Screen {
 public:
-    Car() : live_(), loaded_(false), reader_(0), starts_(0), launches_(0), was_running_(false), asked_ms_(0), entered_ms_(0) {}
-    unsigned first() const { return Board::start; }
-    unsigned count() const { return sizeof(Board().ids) / sizeof(unsigned); }
+    // the plan is read here: the page asks for the models before the first visit
+    Car() : live_(), loaded_(false), reader_(0), starts_(0), launches_(0), was_running_(false), asked_ms_(0), entered_ms_(0) {
+        load_plan(CAR_F10_PLAN_PATH, plan_);
+    }
+    unsigned first() const { return plan_first; }
+    unsigned count() const { return plan_.models; }
     unsigned readings() const { return 0; }
 
     const Feed* feed(unsigned i) const {
@@ -40,6 +48,7 @@ public:
         asked_ms_ = 0;
         entered_ms_ = page_runtime::now_ms();
         if (!loaded_) loaded_ = table_.load(DPF_F10_DIDS_PATH);
+        if (!plan_.models) page_runtime::log(files.page_log, "plan.cfg is missing or not valid: install the app again");
     }
 
     void expire(uint64_t now_ms) {
@@ -127,14 +136,15 @@ public:
         if (ms && value >= 0 && value <= 99) live_.gear.set(value, ms);
     }
 
-    void select(const SportData&, unsigned* ids) { Board().draw(live_, ids); }
-    void blank(unsigned* ids) { Board().draw(Inputs(), ids); }
+    void select(const SportData&, unsigned* ids) { Board(plan_).draw(live_, ids); }
+    void blank(unsigned* ids) { Board(plan_).draw(Inputs(), ids); }
 
 private:
     enum { retry_ms = 6500, slow_retry_ms = 30000, fast_starts = 3, good_run_ms = 60000 };
     // the wheel units report absolute pressure (3.4 bar absolute is the 2.4 on the gauge); the NBT menu shows 2.4
     enum { atmosphere_mbar = 1000 };
     dpf_dids::Table table_;
+    PlanData plan_;
     Inputs live_;
     bool loaded_;
     pid_t reader_;

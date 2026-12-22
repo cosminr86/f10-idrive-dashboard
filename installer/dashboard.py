@@ -39,7 +39,8 @@ PASSWORD_FILE = Path(__file__).resolve().parent / "password.txt"
 LIBRARY = f"lib{NAME}.so"
 MANIFEST = f"{NAME}.manifest"
 # the manifest is last: an interrupted copy leaves a folder that iDrive does not load
-FILES = [LIBRARY, f"{NAME}.xml", f"{NAME}_ALL_Images.zip", f"{NAME}_ALL_Texts.zip", "nbt_sport", "dpf-dids.cfg", MANIFEST]
+FILES = [LIBRARY, f"{NAME}.xml", f"{NAME}_ALL_Images.zip", f"{NAME}_ALL_Texts.zip", "nbt_sport", "dpf-dids.cfg", "plan.cfg",
+         MANIFEST]
 EXECUTABLE = [LIBRARY, "nbt_sport"]
 FLAGS = ["armed", "attempt", "disabled", "proven", "active", "displayed"]
 MANAGED = FILES + FLAGS

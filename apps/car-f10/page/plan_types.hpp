@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// the types of the page plan: what panel/layout.py (from the layout of the editor) tells the page code about each value
+// the types of the page plan: what panel/layout.py (from the layout of the editor) tells the page code about each value.
+// The plan is a file of the app (plan.cfg), so a new layout needs no new build of the library
 #ifndef APPS_CAR_F10_PAGE_PLAN_TYPES_HPP
 #define APPS_CAR_F10_PAGE_PLAN_TYPES_HPP
 
@@ -31,6 +32,16 @@ struct PlanValue {
     unsigned set[plan_max_sets], point_set[plan_max_sets];
     unsigned char rules;
     PlanRule rule[plan_max_rules];
+};
+
+// the models of the page start at plan_first; a page has at most 60 of them (panel/layout.py keeps two of iDrive's 60
+// images for the backdrops)
+enum { plan_first = 200, plan_max_models = 60, plan_max_values = 60 };
+
+// the whole page: how many models it uses, where the fixed things are (0: not on the page) and the values
+struct PlanData {
+    unsigned models, ring, arms, lights_front, lights_rear, dpf_pill, dpf_dot, soot, doors, count;
+    PlanValue values[plan_max_values];
 };
 }
 #endif

@@ -2,8 +2,9 @@
 // placed with the editor); this test uses a plan of its own (test_plan.hpp) with every kind of value
 #define PLATFORM_SPORT_PAGE_LAUNCH_HPP
 namespace sport_page { static inline int launch(const char*) { return 0; } static inline bool alive(int) { return false; } }
-#define CAR_F10_PLAN "test_plan.hpp"
+#define CAR_F10_PLAN_PATH "plan.cfg"   // written by the test before the page reads it
 #include "apps/car-f10/page/car.hpp"
+#include "test_plan.hpp"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,14 +14,34 @@ static int failures = 0, checks = 0;
 #define CHECK(cond) do { ++checks; if (!(cond)) { ++failures; printf("FAIL line %d: %s\n", __LINE__, #cond); } } while (0)
 
 using namespace sport_page;
-typedef GeneratedPlan Plan;
+static PlanData plan;
 static SportData none;
+
+static bool write_plan(const std::string& text) {
+    FILE* f = fopen("plan.cfg", "w");
+    if (!f) return false;
+    fwrite(text.data(), 1, text.size(), f);
+    return fclose(f) == 0;
+}
+
+// a plan file that does not add up leaves an empty plan
+static bool refused(const std::string& text) {
+    PlanData p;
+    return write_plan(text) && !load_plan("plan.cfg", p) && !p.models && !p.count && !p.doors;
+}
+
+static std::string changed(const char* from, const char* to) {
+    std::string text = test_plan_text;
+    const size_t at = text.find(from);
+    if (at != std::string::npos) text.replace(at, strlen(from), to);
+    return text;
+}
 
 static unsigned slot(const unsigned* ids, unsigned model) { return ids[model - 200]; }
 
 // the entry of the plan that shows something
 static const PlanValue& entry(unsigned shown) {
-    for (unsigned i = 0; i < unsigned(Plan::count); ++i) if (Plan::values()[i].shown == shown) return Plan::values()[i];
+    for (unsigned i = 0; i < plan.count; ++i) if (plan.values[i].shown == shown) return plan.values[i];
     static PlanValue nothing = {};
     return nothing;
 }
@@ -52,6 +73,30 @@ static std::string shows(const unsigned* ids, unsigned shown, int* colour = 0) {
 static int colour_of(const unsigned* ids, unsigned shown) { int c = -1; shows(ids, shown, &c); return c; }
 
 int main() {
+    // a plan file that is missing, cut short or wrong is not used: the page then changes no model
+    remove("plan.cfg");
+    PlanData none_plan;
+    CHECK(!load_plan("plan.cfg", none_plan) && !none_plan.models);
+    {
+        Car empty;
+        CHECK(empty.count() == 0);
+    }
+    const std::string whole = test_plan_text;
+    CHECK(refused(""));
+    CHECK(refused(changed("F10PLAN 1", "F10PLAN 2")));
+    CHECK(refused(whole.substr(0, whole.size() / 2)));
+    CHECK(refused(whole.substr(0, whole.rfind("end "))));
+    CHECK(refused(changed("end 17", "end 18")));
+    CHECK(refused(changed("models 60", "models 61")));
+    CHECK(refused(changed("models 60", "models 20")));         // models outside the page
+    CHECK(refused(changed("doors 212", "doors 258")));
+    CHECK(refused(changed("value 0 3 1 2", "value 99 3 1 2")));   // a value the page does not know
+    CHECK(refused(changed("value 0 3 1 2", "value 0 9 1 2")));    // too many cells
+    CHECK(refused(changed("value 0 3 1 2", "value 0 3 1 7")));    // the point outside the figures
+    CHECK(refused(changed(" 216 9000 217 ", " 216 9000 9999 ")));
+    CHECK(refused(changed(" 216 9000 217 ", " 216 -5 217 ")));    // not a picture number
+    CHECK(write_plan(whole) && load_plan("plan.cfg", plan) && plan.models == 60 && plan.count == 17);
+
     Car car;
     unsigned ids[max_images], blank[max_images];
     car.blank(blank);
@@ -72,8 +117,8 @@ int main() {
               1u << sport::kTyre2 | 1u << sport::kTyre3 | 1u << sport::kGearboxOil | 1u << sport::kGear));
     }
     car.select(none, ids);
-    CHECK(slot(ids, Plan::ring) == Board::ring_image);
-    CHECK(slot(ids, Plan::lights_front) == Board::front_off);
+    CHECK(slot(ids, plan.ring) == Board::ring_image);
+    CHECK(slot(ids, plan.lights_front) == Board::front_off);
     CHECK(slot(ids, entry(kCabin).pill) == 9000 && slot(ids, entry(kBattery).pill) == 9001 && slot(ids, entry(kGear).pill) == 9002);
     CHECK(memcmp(ids, blank, car.count() * sizeof(unsigned)) == 0);   // no data = installed defaults
     // no data: dashes in the ones and the decimals, nothing else
@@ -115,13 +160,13 @@ int main() {
     // lights
     car.deliver(3, "{\"headlights\":0}", 2300);
     car.select(none, ids);
-    CHECK(slot(ids, Plan::lights_front) == Board::front_off);
+    CHECK(slot(ids, plan.lights_front) == Board::front_off);
     car.deliver(3, "{\"headlights\":1}", 2400);
     car.select(none, ids);
-    CHECK(slot(ids, Plan::lights_front) == Board::front_on && slot(ids, Plan::lights_rear) == Board::rear_on);
+    CHECK(slot(ids, plan.lights_front) == Board::front_on && slot(ids, plan.lights_rear) == Board::rear_on);
 
     // G: 3.4335 m/s2 lateral (right) = 0.35 g, longitudinal -1.9614 = braking 0.20 g
-    const unsigned arm_accel = Plan::arms, arm_brake = Plan::arms + 1, arm_right = Plan::arms + 2, arm_left = Plan::arms + 3;
+    const unsigned arm_accel = plan.arms, arm_brake = plan.arms + 1, arm_right = plan.arms + 2, arm_left = plan.arms + 3;
     car.deliver(4, "{\"acceleration\":{\"lateral\":3.43,\"longitudinal\":-1.96}}", 2500);
     car.select(none, ids);
     // level 5 with its peak at 5: peak * (peak + 1) / 2 + level = 15 + 5; braking 3 -> 6 + 3
@@ -148,13 +193,13 @@ int main() {
     car.expire(2400 + 600000);
     car.select(none, ids);
     CHECK(SHOWS(kCabin, "21.5"));
-    CHECK(slot(ids, Plan::lights_front) == Board::front_on);
+    CHECK(slot(ids, plan.lights_front) == Board::front_on);
     car.deliver(3, "{\"headlights\":x}", 2900);   // cannot be read: stays on
     car.select(none, ids);
-    CHECK(slot(ids, Plan::lights_front) == Board::front_on);
+    CHECK(slot(ids, plan.lights_front) == Board::front_on);
     car.deliver(3, "{\"headlights\":0}", 3000);
     car.select(none, ids);
-    CHECK(slot(ids, Plan::lights_front) == Board::front_off);
+    CHECK(slot(ids, plan.lights_front) == Board::front_off);
 
     // water, oil, battery and the rest of the values at the side of the car
     car.deliver(0, "{\"temperature\":{\"engine\":90,\"oil\":98}}", 20000);
@@ -202,7 +247,7 @@ int main() {
     CHECK(colour_of(ids, kWater) == 0 && SHOWS(kOil, "130") && colour_of(ids, kOil) == 2);
     car.deliver(0, "{\"temperature\":{\"engine\":90,\"oil\":98}}", 20800);
     car.select(none, ids);
-    CHECK(slot(ids, Plan::dpf_dot) == Board::dot_gray);                             // no DPF data yet
+    CHECK(slot(ids, plan.dpf_dot) == Board::dot_gray);                             // no DPF data yet
     car.deliver(0, "{\"temperature\":{\"engine\":91}}", 20100);                      // oil missing: the oil keeps its last value
     car.select(none, ids);
     CHECK(SHOWS(kWater, "91") && SHOWS(kOil, "98"));
@@ -210,7 +255,7 @@ int main() {
     car.select(none, ids);
     CHECK(SHOWS(kWater, "91") && SHOWS(kOil, "98"));
     // doors: one picture per side and layout (none, front, rear, both)
-    const unsigned doors = Plan::doors;
+    const unsigned doors = plan.doors;
     CHECK(slot(ids, doors) == Board::door_images && slot(ids, doors + 1) == Board::door_images + 4);
     CHECK(slot(ids, doors + 2) == Board::door_images + 8 && slot(ids, doors + 3) == Board::door_images + 12);
     car.deliver(5, "{\"doors\":{\"driver\":1,\"passenger\":0,\"driverRear\":0,\"passengerRear\":0}}", 21000);
@@ -307,7 +352,7 @@ int main() {
     CHECK(SHOWS(kGear, "6") && SHOWS(kTireP0, "2.5"));   // the last values survive a new visit
     car.enter();
     car.select(none, ids);
-    CHECK(slot(ids, Plan::ring) == Board::ring_image);
+    CHECK(slot(ids, plan.ring) == Board::ring_image);
     {   // the battery arrives only every 30 s: the last value stays on the screen, however long the news is missing
         Car slow;
         unsigned seen[max_images];
