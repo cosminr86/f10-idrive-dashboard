@@ -1,5 +1,22 @@
 # F10 iDrive Dashboard
 
+> [!CAUTION]
+> ## ⚠️ WARNING: USE ENTIRELY AT YOUR OWN RISK ⚠️
+>
+> **This modifies your car's head unit. It can leave it unusable (black screen, no radio, no navigation, no reverse
+> camera or parking sensor display) and may affect your warranty.**
+>
+> - Unofficial, experimental hobby project. **No warranty of any kind**; to the extent the law permits, the authors
+>   accept **no liability** for any damage.
+> - Developed for and tried on **one car only**: a 2014 BMW F10 520d (N47 diesel, ZF 8-speed automatic). On another
+>   car or another software version **nobody has tested it**.
+> - **Not** for NBT Evo, CIC, EntryNav or later iDrive generations.
+> - Some values are not verified (see the table below). Never rely on them for safety or for a repair decision.
+> - After installing, **check the reverse camera and the parking sensors (PDC) before you drive off**.
+> - **Never operate it while driving.** Never use `shutdown` on the head unit.
+>
+> **If you do not accept all of this, do not install it.**
+
 A car dashboard page for the **original BMW NBT head unit** (iDrive 4): a top view of an F10 with tyre pressures and
 temperatures, open doors, lights, and engine, gearbox and DPF values that the stock menus do not show. It runs on the
 head unit itself and appears under **Vehicle information > Dashboard**.
@@ -7,11 +24,6 @@ head unit itself and appears under **Vehicle information > Dashboard**.
 ![The dashboard with sample values](docs/images/preview-doors.png)
 
 *Preview made on a PC with sample values: full screen (top) and split screen (bottom).*
-
-> **Read this first.** An unofficial, experimental hobby project. Installing it modifies your head unit and can leave it
-> unusable. You do so **at your own risk**; to the extent the law permits, the authors accept no liability.
-> It was developed for and tried on **one car only**: a 2014 BMW F10 520d (N47 diesel, ZF 8-speed automatic).
-> **Not** for NBT Evo, CIC, EntryNav or later iDrive generations. Do not operate it while driving.
 
 ## What it shows
 
