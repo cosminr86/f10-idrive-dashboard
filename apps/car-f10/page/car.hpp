@@ -43,14 +43,12 @@ public:
     }
 
     void expire(uint64_t now_ms) {
-        // only what is a state of the moment goes when the stream stops: the acceleration, the lights and the doors (an old
-        // "door open" would be wrong). The numbers (cabin, coolant, oil, battery, gearbox oil, gear, wheels, DPF) keep their
-        // last value for as long as the page is loaded and are never blanked or turned into a dash.
-        Reading* all[] = {&live_.lateral_mg, &live_.longitudinal_mg, &live_.lights, &live_.door[0], &live_.door[1],
-                          &live_.door[2], &live_.door[3]};
-        const unsigned limit_ms[] = {1500, 1500, 8000, 8000, 8000, 8000, 8000};
-        for (unsigned i = 0; i < 7; ++i)
-            if (all[i]->stamp > now_ms || now_ms - all[i]->stamp > limit_ms[i]) *all[i] = Reading();
+        // only the acceleration goes when its stream stops. The lights and the doors are reported when they change, so a
+        // door that stays open sends nothing more: they keep the last reported state. The numbers (cabin, coolant, oil,
+        // battery, gearbox oil, gear, wheels, DPF) keep their last value too and are never blanked or turned into a dash.
+        Reading* all[] = {&live_.lateral_mg, &live_.longitudinal_mg};
+        for (unsigned i = 0; i < 2; ++i)
+            if (all[i]->stamp > now_ms || now_ms - all[i]->stamp > 1500) *all[i] = Reading();
         ask(now_ms, wanted());
         collect(now_ms);
     }
@@ -75,7 +73,6 @@ public:
                 live_.battery.set(int(n / 1000), ms);
             break;
         case 3:
-            live_.lights = Reading();
             if (cds::thousandths(text, "headlights", 0, n) && n >= 0 && n <= 1000000 && !(n % 1000))
                 live_.lights.set(int(n / 1000), ms);
             break;
@@ -89,11 +86,17 @@ public:
             break;
         case 5: {   // {"doors":{"driver":0,"passenger":0,"driverRear":0,"passengerRear":0}}
             static const char* const members[4] = {"driver", "passenger", "driverRear", "passengerRear"};
+            Reading doors[4];
+            bool readable = false;
             for (unsigned d = 0; d < 4; ++d) {
-                live_.door[d] = Reading();
-                if (cds::thousandths(text, "doors", members[d], n) && n >= 0 && n <= 65535000 && !(n % 1000))
-                    live_.door[d].set(int(n / 1000), ms);
+                doors[d] = Reading();
+                if (cds::thousandths(text, "doors", members[d], n) && n >= 0 && n <= 65535000 && !(n % 1000)) {
+                    doors[d].set(int(n / 1000), ms);
+                    readable = true;
+                }
             }
+            // a reply that cannot be read changes nothing
+            for (unsigned d = 0; readable && d < 4; ++d) live_.door[d] = doors[d];
             break;
         }
         }

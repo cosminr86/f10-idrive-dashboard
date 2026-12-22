@@ -143,10 +143,17 @@ int main() {
     car.select(none, ids);
     CHECK(slot(ids, arm_right) == Board::arms + 2 * Board::arm_set + 15);
 
-    // expiry: the lights and doors of the moment go after 8 s, the numbers stay as they were (no dash, no blank)
-    car.expire(2400 + 9000);
+    // a long silence: the lights keep the last state the car reported, and so do the numbers
+    car.deliver(3, "{\"headlights\":1}", 2850);
+    car.expire(2400 + 600000);
     car.select(none, ids);
     CHECK(SHOWS(kCabin, "21.5"));
+    CHECK(slot(ids, Plan::lights_front) == Board::front_on);
+    car.deliver(3, "{\"headlights\":x}", 2900);   // cannot be read: stays on
+    car.select(none, ids);
+    CHECK(slot(ids, Plan::lights_front) == Board::front_on);
+    car.deliver(3, "{\"headlights\":0}", 3000);
+    car.select(none, ids);
     CHECK(slot(ids, Plan::lights_front) == Board::front_off);
 
     // water, oil, battery and the rest of the values at the side of the car
@@ -217,13 +224,16 @@ int main() {
     car.deliver(5, "{\"doors\":{\"driver\":0,\"passenger\":0}}", 21200);          // rear doors missing: counted closed
     car.select(none, ids);
     CHECK(slot(ids, doors) == Board::door_images && slot(ids, doors + 1) == Board::door_images + 4);
-    car.deliver(5, "{\"doors\":{\"driver\":1,\"passenger\":x}}", 21300);          // broken: all closed
+    car.deliver(5, "{\"doors\":{\"driver\":1,\"passenger\":0,\"driverRear\":0,\"passengerRear\":0}}", 21300);
+    car.deliver(5, "{\"doors\":{\"driver\":0,\"passenger\":x}}", 21350);          // cannot be read: nothing changes
+    car.select(none, ids);
+    CHECK(slot(ids, doors) == Board::door_images + 1);
+    car.expire(600000);                                            // open for minutes with no news: it stays open
+    car.select(none, ids);
+    CHECK(slot(ids, doors) == Board::door_images + 1 && slot(ids, doors + 2) == Board::door_images + 8 + 1);
+    car.deliver(5, "{\"doors\":{\"driver\":0,\"passenger\":0,\"driverRear\":0,\"passengerRear\":0}}", 600100);
     car.select(none, ids);
     CHECK(slot(ids, doors) == Board::door_images && slot(ids, doors + 2) == Board::door_images + 8);
-    car.deliver(5, "{\"doors\":{\"driver\":1,\"passenger\":0,\"driverRear\":0,\"passengerRear\":0}}", 21400);
-    car.expire(40000);                                                                 // no news for a long time: closed
-    car.select(none, ids);
-    CHECK(slot(ids, doors) == Board::door_images);
     // the gear: a dash by default, the figure the gearbox reports (0 to 9), a dash for anything that does not fit
     car.enter();
     car.select(none, ids);

@@ -30,7 +30,8 @@ a car**. Reports from other cars are welcome.
 
 Behaviour:
 
-- A value stays on screen with the last reading; a dash is shown only until the first one arrives.
+- A value stays on screen with the last reading; a dash is shown only until the first one arrives. Doors and lights
+  show the last state the car reported.
 - The gear is read every second and goes before everything else; gearbox oil every 3 s, DPF values every 2 s,
   distance since regeneration every 60 s, tyres every 5 minutes.
 - In split screen only the car, the tyre pressures and the cabin temperature are shown.
