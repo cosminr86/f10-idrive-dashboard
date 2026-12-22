@@ -31,6 +31,8 @@ HMI_LIBS = {"libAppFramework.A.so": "/opt/hmi/lib/libAppFramework.A.so",
 RAM = "/fs/ram3"
 # optional: the libraries the app was linked against, only to say whether the car has the very same ones
 REFERENCE_LIBS = ROOT / "local/hmi-libs"
+# SHA-256 of the iDrive libraries on the car the app was tried on; another version is allowed, but said out loud
+TESTED_LIBS = Path(__file__).resolve().parent / "tested-libs.txt"
 BACKUPS = ROOT / "backups"
 PASSWORD_FILE = Path(__file__).resolve().parent / "password.txt"
 
@@ -56,6 +58,17 @@ READER_WEAK = {"_Jv_RegisterClasses"}  # a weak symbol, absent from the BMW libr
 
 class Stop(Exception):
     pass
+
+
+untested = []  # the iDrive libraries of the last check that differ from the tried ones
+
+
+def tested_hashes():
+    try:
+        lines = TESTED_LIBS.read_text().splitlines()
+    except OSError:
+        return {}
+    return {name: digest for digest, name in (line.split() for line in lines if line.strip())}
 
 
 def q(path):
@@ -207,6 +220,8 @@ def check_reader(car, problems):
 def check(car):
     """Reads only. Returns the reasons why the app must NOT be installed."""
     problems = []
+    untested.clear()
+    tried = tested_hashes()
     print(f"\n--- Check for {TITLE} (read only)")
     for path in [PAYLOAD_DIR / f for f in FILES + ["symbols.txt"]] + [SYMBOLS]:
         if not path.is_file():
@@ -235,6 +250,9 @@ def check(car):
         else:
             note = "the same file the app was built against" if same else "has every symbol the app needs"
             print(f"  [ok] {lib}: {note}")
+            if lib in tried and hashlib.sha256(data).hexdigest() != tried[lib]:
+                untested.append(lib)
+                print(f"  [!] {lib}: a different version from the car the app was tried on")
     check_reader(car, problems)
     if not car.test("-d", RAM):
         problems.append(f"{RAM} does not exist")
@@ -304,7 +322,11 @@ def install(car, assume):
     if problems:
         raise Stop("Not installing:\n  - " + "\n  - ".join(problems))
     backup(car)
-    if not confirm(f"Copy the {TITLE} app to {HOME} and activate it.", assume):
+    question = f"Copy the {TITLE} app to {HOME} and activate it."
+    if untested:
+        question = ("WARNING: your head unit has a different software version from the one this app was tried on "
+                    f"({', '.join(untested)}). It has the symbols the app needs, but nobody has run it there.\n\n") + question
+    if not confirm(question, assume):
         raise Stop("Cancelled. Nothing was changed on the car.")
     print("\n--- Install")
     payload = {f: (PAYLOAD_DIR / f).read_bytes() for f in FILES}

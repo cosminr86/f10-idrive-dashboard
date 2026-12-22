@@ -7,6 +7,7 @@ usage: python tests/test_installer.py
 """
 import builtins
 import contextlib
+import hashlib
 import io
 import os
 import re
@@ -147,6 +148,7 @@ m.SYMBOLS = root / "reader-symbols.txt"
 m.SYMBOLS.write_text("printf\nsqrt\noperator_new\n_Jv_RegisterClasses\n")
 m.REFERENCE_LIBS = root / "no-reference"
 m.BACKUPS = root / "backups"
+m.TESTED_LIBS = root / "tested-libs.txt"      # not there until the test below
 m.PASSWORD_FILE = root / "no-password-file"   # never the real installer/password.txt
 
 total = failed = 0
@@ -177,6 +179,21 @@ code, out = act("check")
 ok(code == 0 and "Everything is in order" in out, "check passes")
 ok("reader: all 3 symbols" in out, "check looks at the reader's libraries")
 ok(not home.exists(), "check writes nothing")
+
+print("tried version")
+m.TESTED_LIBS.write_text("".join(f"{hashlib.sha256((libs / n).read_bytes()).hexdigest()} {n}\n" for n in APP_SYMBOLS))
+code, out = act("check")
+ok(code == 0 and "different version" not in out, "the tried libraries: no warning")
+m.TESTED_LIBS.write_text("0" * 64 + " libAppFramework.A.so\n")
+code, out = act("check")
+ok(code == 0 and "libAppFramework.A.so: a different version" in out, "another version: allowed, with a warning")
+asked = []
+real_confirm, m.confirm = m.confirm, lambda question, assume: asked.append(question) or False
+code, out = act("install")
+m.confirm = real_confirm
+ok(code == 1 and asked and asked[0].startswith("WARNING") and not home.exists(), "the warning is in the question before install")
+shutil.rmtree(m.BACKUPS, ignore_errors=True)
+m.TESTED_LIBS = root / "no-tested-libs"
 
 print("password file")
 m.PASSWORD_FILE = root / "password.txt"

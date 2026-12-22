@@ -1,6 +1,12 @@
 # Installing on the car
 
-Read the warnings in the [README](../README.md) first. Build the app before you start ([BUILD.md](BUILD.md)).
+Read the warnings in the [README](../README.md) first.
+
+**Ready-made package:** download the zip from [Releases](https://github.com/cosminr86/f10-idrive-dashboard/releases),
+extract it and double-click **Start Dashboard Installer**. It has buttons for the steps below; you need neither Python
+nor a build. "What you need", "Coding" and "After installing" apply all the same.
+
+**From source:** build the app before you start ([BUILD.md](BUILD.md)) and use the commands below.
 
 ## What you need
 
@@ -8,7 +14,7 @@ Read the warnings in the [README](../README.md) first. Build the app before you 
   the head unit for you.
 - An **ENET cable** between the laptop and the car's OBD port.
 - A **battery charger / maintainer** on the car.
-- Windows with Python 3 and `pip install -r requirements.txt`.
+- Windows 10 or 11; from source also Python 3 and `pip install -r requirements.txt`.
 
 ## Coding (once)
 
@@ -35,7 +41,8 @@ python installer\dashboard.py check
 python installer\dashboard.py install
 ```
 
-`check` only reads: it verifies that the iDrive libraries on the car have every symbol the app needs, that the reader
+`check` only reads: it verifies that the iDrive libraries on the car have every symbol the app needs (and says so when
+their version differs from the one the app was tried on), that the reader
 program finds `libc.so.3`, `libm.so.2` and `libcpp.so.4`, and that no other plugin uses the same id (233). `install`
 repeats the check, takes a backup into `backups\`, asks you to type `YES`, copies the files (each one is read back and
 compared) and activates the app last.

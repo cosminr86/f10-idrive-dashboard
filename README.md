@@ -44,9 +44,14 @@ See [docs/EDITOR.md](docs/EDITOR.md).
 
 ## Getting started
 
-1. [Build](docs/BUILD.md) the app. You need the QNX SDP 6.5.0 and two libraries from your own head unit; no binaries are
-   distributed here.
-2. [Install](docs/INSTALL.md) it over an ENET cable. Your NBT needs root SSH access and two coding options.
+Your NBT needs root SSH access and two coding options, and you need an ENET cable
+([details](docs/INSTALL.md)). Then pick one:
+
+- **Ready-made (Windows, nothing to install):** download `F10-Dashboard-<version>-windows-x64.zip` from
+  [Releases](https://github.com/cosminr86/f10-idrive-dashboard/releases), extract it, double-click
+  **Start Dashboard Installer** and follow `README-FIRST.txt`.
+- **From source:** [build](docs/BUILD.md) the app (you need the QNX SDP 6.5.0 and two libraries from your own head
+  unit), then [install](docs/INSTALL.md) it. This is the way to use your own layout from the editor.
 
 Tests run on any PC with Python, without BMW files:
 

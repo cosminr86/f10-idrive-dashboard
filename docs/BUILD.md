@@ -1,6 +1,7 @@
 # Building
 
-No binaries are distributed: you build the app yourself, against the libraries of your own head unit.
+You only need this to change the app (your own layout, for example). To just install it, use the ready-made package
+from [Releases](https://github.com/cosminr86/f10-idrive-dashboard/releases).
 
 ## Requirements
 
@@ -32,6 +33,18 @@ To take the libraries from another folder, add `--fw <folder>`.
 This compiles the page library and the reader, draws every picture from `apps/car-f10/panel/layout.json`, writes the
 table the page follows (`apps/car-f10/page/plan.hpp`) and packs the result into `build/car-f10/page/`. The installer
 takes the files from `build/car-f10/page/payload/`.
+
+## Making the ready-made package
+
+After a build, with the sources committed:
+
+```powershell
+python -B tools\package_release.py v1.0.0
+```
+
+It writes `build\release\F10-Dashboard-v1.0.0-windows-x64.zip`: the built app, the installer window and a copy of the
+Python that ran the script (with tkinter and paramiko). Publish it on a release whose tag is the commit it was made
+from. The reader inside is for noncommercial use only ([LICENSE.md](../LICENSE.md)).
 
 ## Limits the build enforces
 
