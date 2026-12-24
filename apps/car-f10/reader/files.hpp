@@ -33,7 +33,7 @@ inline bool lockReader() {
 inline Demand demand() {
     const int fd = open(files.want, O_RDONLY | O_NONBLOCK);
     if (fd < 0) return Demand(errno == ENOENT ? kIdle : kInvalid);
-    char data[32];
+    char data[64];
     struct stat s;
     const bool owned = fstat(fd, &s) == 0 && S_ISREG(s.st_mode) && s.st_uid == geteuid();
     const ssize_t size = owned ? read(fd, data, sizeof data) : -1;
@@ -51,7 +51,7 @@ inline bool clearSamples() {
 }
 
 template<class Record> inline bool publish(const Record& record) {
-    char line[256];
+    char line[640];
     const int n = record.format(line, sizeof line);
     if (n <= 0 || n >= (int)sizeof line) return false;
     const int fd = open(files.did_new, O_WRONLY | O_CREAT | O_TRUNC, 0644);

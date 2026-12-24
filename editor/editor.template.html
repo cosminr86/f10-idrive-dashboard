@@ -76,7 +76,7 @@
   <h1>Arrange the values on the car</h1>
   <p class="tip">Drag each element where you want it (or select it and use the arrow keys: 1 px, 10 px with Shift).
      The app's built-in pills (tyres, temperatures, gear, battery, exhaust) are edited like the values you add.
-     When you are happy press <b>Save</b>, then <b>Use a saved layout...</b> in the installer and <b>Install</b>. The split-screen layout stays automatic.</p>
+     When you are happy press <b>Save</b>, then <b>Use a saved layout...</b> in the installer and <b>Install</b>. Any element can also opt in or out of the 690 px split-screen view.</p>
 </header>
 <datalist id="sizes"><option value="14"><option value="18"><option value="24"><option value="32"><option value="40"><option value="48"><option value="60"><option value="80"></datalist>
 
@@ -97,11 +97,19 @@
 <div class="bar">
   <b>Car</b>
   <span id="carName">BMW F10 (built in)</span>
+  <select id="driveSide" title="right-hand drive mirrors the built-in F10: the nose points to the right and the elements move with it">
+    <option value="lhd">Left-hand drive (LHD)</option>
+    <option value="rhd">Right-hand drive (UK RHD)</option>
+  </select>
   <button id="carOpen">Another car...</button>
   <button id="carBack" class="hidden">Back to the F10</button>
   <span class="sep"></span>
   <label><input type="checkbox" id="seeDoors"> show doors open</label>
   <label><input type="checkbox" id="seeLights"> show lights on</label>
+  <label title="preview and arrange the 690 x 374 split-screen view"><input type="checkbox" id="seeSplit"> split screen (690 px)</label>
+  <span class="sep"></span>
+  <button id="ukUnits" title="switch placed tyres, regen distance, speed, boost and oil pressure to psi / mi / mph">UK units (psi, mi)</button>
+  <button id="metricUnits" title="switch placed tyres, regen distance, speed, boost and oil pressure to bar / km / km/h">Metric (bar, km)</button>
   <span id="carBusy"></span>
 </div>
 <div id="carPanel" class="hidden">
@@ -145,6 +153,7 @@
     <span class="pf hidden">Size <input type="range" id="pScale" min="50" max="200" step="5"> <span id="pScaleV">100%</span></span>
     <span class="pa hidden">Opacity <input type="range" id="pOpacity" min="10" max="100" step="5"> <span id="pOpacityV">100%</span></span>
     <label class="pz hidden"><input type="checkbox" id="pLock"> locked</label>
+    <label class="pa hidden" title="show this element when iDrive split screen (690 px) is active"><input type="checkbox" id="pSplit"> show in split screen</label>
     <span class="pz hidden">
       <button data-z="front" title="above everything">Front</button>
       <button data-z="up" title="one step up">&#8593;</button>
@@ -285,17 +294,48 @@ function textWidth(text, size, weight) { measureCtx.font = weight + " " + size +
 // the visible height of a capital or a figure above its baseline
 function rise(text, size, weight) { measureCtx.font = weight + " " + size + "px Saira"; return measureCtx.measureText(text).actualBoundingBoxAscent; }
 
-// ---- geometry of the items
+// ---- geometry of the items (full 1024 px page and 690 px split screen)
+const isSplitMode = () => $("seeSplit") && $("seeSplit").checked;
+const pageW = () => isSplitMode() ? 690 : PAGE.w;
+const SPLIT_FOLLOW = new Set(["tire_fl", "tire_fr", "tire_rl", "tire_rr", "tire_fl_psi", "tire_fr_psi", "tire_rl_psi", "tire_rr_psi", "cabin_temp"]);
+function defaultInSplit(it) {
+  if (it.kind !== "value" || !SPLIT_FOLLOW.has(it.metric)) return false;
+  const key = it.metric.replace("_psi", "");
+  for (const o of items) {
+    if (o.removed || o.kind !== "value" || o.split === false) continue;
+    if (o.metric.replace("_psi", "") === key) return o === it;
+  }
+  return false;
+}
+function inSplit(it) {
+  if (it.removed) return false;
+  if (it.split === true) return true;
+  if (it.split === false) return false;
+  return defaultInSplit(it);
+}
 function dims(it) {
   if (it.kind === "fixed") return {w: Math.round(it.w0 * it.scale), h: Math.round(it.h0 * it.scale)};
   if (it.kind === "value") return {w: it.w, h: it.h};
   return {w: it.el.offsetWidth, h: (ASC + DESC) * it.size};
 }
+function autoSplitPos(it) {
+  const d = dims(it);
+  return Car.splitAnchor(it.kind === "value" && defaultInSplit(it) ? it.metric : null, it.x, it.y, d.w, d.h);
+}
+function posOf(it) {
+  if (!isSplitMode()) return {x: it.x, y: it.y};
+  if (Number.isFinite(it.splitX) && Number.isFinite(it.splitY)) return {x: it.splitX, y: it.splitY};
+  return autoSplitPos(it);
+}
+function setPosOf(it, x, y) {
+  if (isSplitMode()) { it.splitX = Math.round(x); it.splitY = Math.round(y); it.split = true; }
+  else { it.x = Math.round(x); it.y = Math.round(y); }
+}
 // the box an element covers on the page (a turned text: the box around the turned one)
 function rect(it) {
-  const d = dims(it);
-  if (it.kind !== "text") return {l: it.x, t: it.y, r: it.x + d.w, b: it.y + d.h};
-  const cx = it.x + d.w / 2, top = it.y - ASC * it.size, cy = top + d.h / 2, a = it.angle * Math.PI / 180;
+  const d = dims(it), p = posOf(it);
+  if (it.kind !== "text") return {l: p.x, t: p.y, r: p.x + d.w, b: p.y + d.h};
+  const cx = p.x + d.w / 2, top = p.y - ASC * it.size, cy = top + d.h / 2, a = it.angle * Math.PI / 180;
   const hw = Math.abs(Math.cos(a)) * d.w / 2 + Math.abs(Math.sin(a)) * d.h / 2, hh = Math.abs(Math.sin(a)) * d.w / 2 + Math.abs(Math.cos(a)) * d.h / 2;
   return {l: cx - hw, t: cy - hh, r: cx + hw, b: cy + hh};
 }
@@ -305,13 +345,21 @@ function bbox(list) {
   return {l: Math.min(...rs.map(r => r.l)), t: Math.min(...rs.map(r => r.t)), r: Math.max(...rs.map(r => r.r)), b: Math.max(...rs.map(r => r.b))};
 }
 function place(it) {
-  it.x = Math.round(it.x); it.y = Math.round(it.y);
-  const r = rect(it);   // keep the whole box inside the page
-  const fix = (lo, hi, max) => lo < 0 ? Math.ceil(-lo) : hi > max ? -Math.ceil(hi - max) : 0;
-  it.x += fix(r.l, r.r, PAGE.w); it.y += fix(r.t, r.b, PAGE.h);
-  it.el.style.left = it.x + "px";
-  it.el.style.top = (it.kind === "text" ? it.y - ASC * it.size : it.y) + "px";
-  it.inX.value = it.x; it.inY.value = it.y;
+  const shown = !it.removed && (!isSplitMode() || inSplit(it));
+  it.el.style.display = shown ? "" : "none";
+  if (!isSplitMode()) {
+    it.x = Math.round(it.x); it.y = Math.round(it.y);
+    const r = rect(it), fix = (lo, hi, max) => lo < 0 ? Math.ceil(-lo) : hi > max ? -Math.ceil(hi - max) : 0;
+    it.x += fix(r.l, r.r, PAGE.w); it.y += fix(r.t, r.b, PAGE.h);
+  } else if (Number.isFinite(it.splitX) && Number.isFinite(it.splitY)) {
+    it.splitX = Math.round(it.splitX); it.splitY = Math.round(it.splitY);
+    const r = rect(it), fix = (lo, hi, max) => lo < 0 ? Math.ceil(-lo) : hi > max ? -Math.ceil(hi - max) : 0;
+    it.splitX += fix(r.l, r.r, pageW()); it.splitY += fix(r.t, r.b, PAGE.h);
+  }
+  const p = posOf(it);
+  it.el.style.left = p.x + "px";
+  it.el.style.top = (it.kind === "text" ? p.y - ASC * it.size : p.y) + "px";
+  it.inX.value = p.x; it.inY.value = p.y;
 }
 function addSpan(parent, text, size, weight, color, left, baseline, width) {
   const s = document.createElement("div"); s.className = "t"; s.textContent = text;
@@ -397,19 +445,26 @@ function budget() {
   $("save").disabled = used > BUDGET;
   return used;
 }
-const VALUE_KEYS = it => ({builtin: it.builtin, compact: it.compact || undefined, metric: it.metric, x: it.x, y: it.y, digits: it.digits, height: it.height, pill: it.pill, prefix: it.prefix,
+const splitFields = it => {
+  const out = {};
+  if (typeof it.split === "boolean") out.split = it.split;
+  if (Number.isFinite(it.splitX) && Number.isFinite(it.splitY)) { out.split_x = it.splitX; out.split_y = it.splitY; }
+  return out;
+};
+const VALUE_KEYS = it => Object.assign({builtin: it.builtin, compact: it.compact || undefined, metric: it.metric, x: it.x, y: it.y, digits: it.digits, height: it.height, pill: it.pill, prefix: it.prefix,
   unit: it.unit, color: it.color, opacity: it.opacity, bg_opacity: it.bgOpacity, text_size: it.textSize, text_color: it.textColor,
-  text_bold: it.textBold, text_position: it.textPos, text_dx: it.tdx, text_dy: it.tdy, rules: it.rules.map(r => ({...r})), example: it.test, locked: it.locked});
-const TEXT_KEYS = it => ({text: it.text, x: it.x, y: it.y, size: it.size, color: it.color, bold: it.bold, opacity: it.opacity, angle: it.angle, locked: it.locked});
+  text_bold: it.textBold, text_position: it.textPos, text_dx: it.tdx, text_dy: it.tdy, rules: it.rules.map(r => ({...r})), example: it.test, locked: it.locked}, splitFields(it));
+const TEXT_KEYS = it => Object.assign({text: it.text, x: it.x, y: it.y, size: it.size, color: it.color, bold: it.bold, opacity: it.opacity, angle: it.angle, locked: it.locked}, splitFields(it));
 const STYLE = ["metric", "digits", "height", "pill", "prefix", "unit", "color", "bg_opacity", "text_size",
-               "text_color", "text_bold", "text_position", "text_dx", "text_dy", "rules", "example"];
+               "text_color", "text_bold", "text_position", "text_dx", "text_dy", "rules", "example", "split", "split_x", "split_y"];
 const isPlain = it => { const now = VALUE_KEYS(it), was = preset(it.builtin); return STYLE.every(k => JSON.stringify(now[k]) === JSON.stringify(was[k])); };
 const cleanName = s => { s = String(s || "").replace(/[^\p{L}\p{N} .\-&()+]/gu, "").trim().slice(0, 24); return s || "Dashboard"; };
 // the whole state is what goes in layout.json: the browser's memory, the saved layouts and the history all use this
 function state() {
   const o = {app_name: cleanName($("appName").value)}, values = [], texts = [], order = [], gone = [];
+  if ($("driveSide").value === "rhd") o.drive_side = "rhd";
   for (const it of items) {
-    if (it.kind === "fixed") { o[it.name] = {x: it.x, y: it.y, scale: it.scale, opacity: it.opacity, locked: it.locked}; if (it.removed) gone.push(it.name); order.push("fix:" + it.name); }
+    if (it.kind === "fixed") { o[it.name] = Object.assign({x: it.x, y: it.y, scale: it.scale, opacity: it.opacity, locked: it.locked}, splitFields(it)); if (it.removed) gone.push(it.name); order.push("fix:" + it.name); }
     else if (it.builtin) {
       o[it.builtin] = {x: it.x, y: it.y, scale: 1, opacity: it.opacity, locked: it.locked};
       if (it.removed || isPlain(it)) { if (it.removed) gone.push(it.builtin); order.push("fix:" + it.builtin); }
@@ -450,6 +505,7 @@ function showProps() {
   const first = group[0];
   $("pOpacity").value = first.opacity; $("pOpacityV").textContent = first.opacity + "%";
   $("pLock").checked = group.every(g => g.locked);
+  $("pSplit").checked = group.every(g => inSplit(g));
   if (fx.length) {
     for (const el of document.querySelectorAll(".pf")) el.classList.remove("hidden");
     $("pScale").value = Math.round(fx[0].scale * 100); $("pScaleV").textContent = Math.round(fx[0].scale * 100) + "%";
@@ -485,7 +541,16 @@ const toggle = it => setGroup(group.includes(it) ? group.filter(g => g !== it) :
 $("pScale").addEventListener("input", () => { for (const it of inGroup("fixed")) { it.scale = +$("pScale").value / 100; refresh(it); } $("pScaleV").textContent = $("pScale").value + "%"; save(true); });
 $("pOpacity").addEventListener("input", () => { for (const it of group) { it.opacity = +$("pOpacity").value; refresh(it); } $("pOpacityV").textContent = $("pOpacity").value + "%"; save(true); });
 $("pLock").onchange = () => { for (const it of group) { it.locked = $("pLock").checked; refreshRow(it); } save(); };
+$("pSplit").onchange = () => {
+  const on = $("pSplit").checked;
+  for (const it of group) { it.split = on; if (!on) { it.splitX = it.splitY = null; } place(it); }
+  save();
+};
 const num = (id, lo, hi, dflt) => clamp(Math.round(+$(id).value) || dflt, lo, hi);
+const cleanTest = (raw, metric) => {
+  const s = String(raw || "").trim().slice(0, 8);
+  return metric === "gear" ? s.toUpperCase().replace(/[^0-9PRND\-]/g, "").slice(0, 2) : s.replace(/[^0-9.\-]/g, "");
+};
 const valueFields = {
   vPrefix: it => { it.prefix = $("vPrefix").value; }, vUnit: it => { it.unit = $("vUnit").value; },
   vDigits: it => { it.digits = num("vDigits", 1, 6, 1); }, vHeight: it => { it.height = num("vHeight", 10, 90, it.height); },
@@ -494,7 +559,7 @@ const valueFields = {
   vTSize: it => { const n = Math.round(+$("vTSize").value); it.textSize = n ? clamp(n, 8, 90) : 0; }, vTColor: it => { it.textColor = $("vTColor").value; },
   vTBold: it => { it.textBold = $("vTBold").checked; }, vTPos: it => { it.textPos = $("vTPos").value; },
   vTDx: it => { it.tdx = clamp(Math.round(+$("vTDx").value) || 0, -300, 300); }, vTDy: it => { it.tdy = clamp(Math.round(+$("vTDy").value) || 0, -300, 300); },
-  vTest: it => { it.test = $("vTest").value.trim().slice(0, 8).replace(/[^0-9.\-]/g, ""); },
+  vTest: it => { it.test = cleanTest($("vTest").value, it.metric); },
 };
 for (const [id, apply] of Object.entries(valueFields))
   $(id).addEventListener("input", () => { const vs = inGroup("value"); if (!vs.length) return; for (const it of vs) { apply(it); refresh(it); } save(true); });
@@ -521,7 +586,7 @@ $("addRule").onclick = () => { if (!selected || selected.kind !== "value" || sel
 
 // ---- items
 function setRemoved(it, flag) {
-  it.removed = flag; it.el.style.display = flag ? "none" : ""; it.row.classList.toggle("gone", flag); it.btn.textContent = flag ? "Restore" : "Delete";
+  it.removed = flag; it.row.classList.toggle("gone", flag); it.btn.textContent = flag ? "Restore" : "Delete"; place(it);
 }
 function remove(it) {
   const stays = it.kind === "fixed" || it.builtin;   // a built-in element keeps its row, to be brought back
@@ -539,14 +604,16 @@ function wire(it) {   // the row of the table and the element on the stage
   it.btn.addEventListener("click", () => remove(it));
   it.lk.addEventListener("click", () => { it.locked = !it.locked; refreshRow(it); showProps(); save(); });
   for (const [inp, axis] of [[it.inX, "x"], [it.inY, "y"]])
-    inp.addEventListener("change", () => { it[axis] = +inp.value; place(it); save(); });
+    inp.addEventListener("change", () => {
+      const p = posOf(it); setPosOf(it, axis === "x" ? +inp.value : p.x, axis === "y" ? +inp.value : p.y); place(it); save();
+    });
   tbody.appendChild(row); stage.appendChild(it.el);
 }
 function makeFixed(f) {
   const el = document.createElement("div"); el.className = "item"; el.title = f.label;
   const img = document.createElement("img"); img.src = f.img; img.draggable = false; el.appendChild(img);
   const it = Object.assign({}, f, {kind: "fixed", removed: false, locked: false, scale: 1, opacity: 100, w0: f.w, h0: f.h, baseLabel: f.label,
-                                   row: document.createElement("tr"), el, img});
+                                   split: null, splitX: null, splitY: null, row: document.createElement("tr"), el, img});
   wire(it); return it;
 }
 function addValue(v) {   // v: an entry of "values" (the format of layout.json)
@@ -561,7 +628,10 @@ function addValue(v) {   // v: an entry of "values" (the format of layout.json)
               tdx: clamp(Math.round(v.text_dx) || 0, -300, 300), tdy: clamp(Math.round(v.text_dy) || 0, -300, 300),
               rules: (Array.isArray(v.rules) ? v.rules : []).filter(r => r && (r.op === ">=" || r.op === "<=") && Number.isFinite(r.val) && COLORS[r.color])
                        .slice(0, 3).map(r => ({op: r.op, val: r.val, color: r.color})),
-              test: typeof v.example === "string" ? v.example.replace(/[^0-9.\-]/g, "").slice(0, 8) : "",
+              test: typeof v.example === "string" ? cleanTest(v.example, c.id) : "",
+              split: typeof v.split === "boolean" ? v.split : null,
+              splitX: Number.isFinite(v.split_x) ? Math.round(v.split_x) : null,
+              splitY: Number.isFinite(v.split_y) ? Math.round(v.split_y) : null,
               x: v.x, y: v.y, w: 10, h: 10, label: "", row: document.createElement("tr"), el: document.createElement("div")};
   it.el.className = "item"; it.el.title = c.label;
   wire(it); renderValue(it); place(it); return it;
@@ -570,6 +640,9 @@ function addText(t) {
   if (typeof t.text !== "string" || !t.text || !COLORS[t.color] || !Number.isFinite(t.x) || !Number.isFinite(t.y)) return null;
   const it = {kind: "text", text: t.text.slice(0, 40), x: t.x, y: t.y, size: Number.isFinite(t.size) ? clamp(Math.round(t.size), 8, 90) : 24, color: t.color,
               bold: !!t.bold, opacity: pct(t.opacity, 100, 10), angle: Number.isFinite(t.angle) ? normAngle(t.angle) : 0, locked: !!t.locked,
+              split: typeof t.split === "boolean" ? t.split : null,
+              splitX: Number.isFinite(t.split_x) ? Math.round(t.split_x) : null,
+              splitY: Number.isFinite(t.split_y) ? Math.round(t.split_y) : null,
               row: document.createElement("tr"), el: document.createElement("div")};
   it.el.className = "item txt";
   wire(it); paintText(it); place(it); return it;
@@ -580,16 +653,21 @@ function restore(o) {
   const was = ready; ready = false;
   for (const it of items) if (it.kind !== "fixed") { it.el.remove(); it.row.remove(); }
   const gone = Array.isArray(o.removed) ? o.removed : [];
+  $("driveSide").value = o.drive_side === "rhd" ? "rhd" : "lhd";
+  const right = o.drive_side === "rhd" && !o.car;   // where an element without a saved place goes
   for (const it of fixedItems) {
     const p = o[it.name] && typeof o[it.name] === "object" ? o[it.name] : {};
-    it.x = Number.isFinite(p.x) ? p.x : it.dx; it.y = Number.isFinite(p.y) ? p.y : it.dy;
+    it.x = Number.isFinite(p.x) ? p.x : right ? it.rx : it.dx; it.y = Number.isFinite(p.y) ? p.y : right ? it.ry : it.dy;
     it.scale = Number.isFinite(p.scale) ? clamp(p.scale, 0.5, 2) : 1; it.opacity = pct(p.opacity, 100, 10); it.locked = !!p.locked;
+    it.split = typeof p.split === "boolean" ? p.split : null;
+    it.splitX = Number.isFinite(p.split_x) ? Math.round(p.split_x) : null;
+    it.splitY = Number.isFinite(p.split_y) ? Math.round(p.split_y) : null;
     setRemoved(it, gone.includes(it.name)); paintFixed(it); place(it);
   }
   const saved = Array.isArray(o.values) ? o.values.filter(v => v && typeof v === "object") : [];
   const old = Object.keys(OLD).filter(name => INFO[name]).map(name => {
     const p = o[name] && typeof o[name] === "object" ? o[name] : {}, changed = saved.find(v => v.builtin === name);
-    const at = {x: Number.isFinite(p.x) ? p.x : INFO[name].dx, y: Number.isFinite(p.y) ? p.y : INFO[name].dy};
+    const at = {x: Number.isFinite(p.x) ? p.x : right ? INFO[name].rx : INFO[name].dx, y: Number.isFinite(p.y) ? p.y : right ? INFO[name].ry : INFO[name].dy};
     const base = preset(name);
     if (Number.isFinite(p.scale)) base.height = Math.round(base.height * clamp(p.scale, 0.5, 2));   // the size slider
     const it = addValue(changed || Object.assign(base, at, {opacity: p.opacity, locked: p.locked}));
@@ -606,8 +684,10 @@ function restore(o) {
   const every = [...fixedItems, ...old, ...values.filter(it => it && !it.builtin), ...texts.filter(Boolean)];
   items = first.filter((it, i) => first.indexOf(it) === i).concat(every.filter(it => !first.includes(it)));
   applyOrder();
+  for (const it of items) place(it);
   $("appName").value = o.app_name ? cleanName(o.app_name) : "Dashboard";
   setGroup([]); ready = was;
+  if (typeof Car !== "undefined" && Car.repaint) Car.repaint();
 }
 function applyOrder() { for (const it of items) { stage.appendChild(it.el); tbody.appendChild(it.row); } }
 
@@ -708,8 +788,8 @@ for (const b of document.querySelectorAll("[data-z]")) b.onclick = () => reorder
 // ---- magnet and guides
 const SNAP = 6;   // page pixels
 function snap(b, dx, dy, skip) {
-  const others = items.filter(o => !skip.includes(o) && !o.removed).map(rect);
-  const xs = [0, PAGE.w / 2, PAGE.w], ys = [0, PAGE.h / 2, PAGE.h];
+  const others = items.filter(o => !skip.includes(o) && !o.removed && (!isSplitMode() || inSplit(o))).map(rect);
+  const xs = [0, pageW() / 2, pageW()], ys = [0, PAGE.h / 2, PAGE.h];
   for (const r of others) { xs.push(r.l, (r.l + r.r) / 2, r.r); ys.push(r.t, (r.t + r.b) / 2, r.b); }
   const best = (mine, targets) => {
     let out = {d: 0, at: null, dist: SNAP + 1};
@@ -728,11 +808,11 @@ function showGuides(gx, gy) {
 showGuides(null, null);
 
 // ---- alignment and spacing (locked elements stay where they are)
-const live = () => group.filter(g => !g.removed && !g.locked);
-function shift(it, dx, dy) { it.x += dx; it.y += dy; place(it); }
+const live = () => group.filter(g => !g.removed && !g.locked && (!isSplitMode() || inSplit(g)));
+function shift(it, dx, dy) { const p = posOf(it); setPosOf(it, p.x + dx, p.y + dy); place(it); }
 function align(how) {
   const list = live(); if (!list.length) { say("Select an unlocked element first."); return; }
-  const ref = list.length > 1 && $("alRef").value === "sel" ? bbox(list) : {l: 0, t: 0, r: PAGE.w, b: PAGE.h};
+  const ref = list.length > 1 && $("alRef").value === "sel" ? bbox(list) : {l: 0, t: 0, r: pageW(), b: PAGE.h};
   for (const it of list) {
     const r = rect(it);
     if (how === "l") shift(it, ref.l - r.l, 0);
@@ -788,7 +868,7 @@ const bandEl = $("band");
 const pagePoint = ev => { const r = stage.getBoundingClientRect(); return {x: (ev.clientX - r.left) / scale, y: (ev.clientY - r.top) / scale}; };
 function hitsAt(p) {
   return items.filter(i => {
-    if (i.removed || i.locked) return false;
+    if (i.removed || i.locked || (isSplitMode() && !inSplit(i))) return false;
     const r = rect(i); return p.x >= r.l - 1 && p.x <= r.r + 1 && p.y >= r.t - 1 && p.y <= r.b + 1;
   }).sort((a, b) => area(a) - area(b) || items.indexOf(b) - items.indexOf(a));
 }
@@ -804,8 +884,8 @@ stage.addEventListener("pointerdown", ev => {
   const chosen = group.length === 1 && hits.includes(group[0]);
   const pick = chosen ? group[0] : (group.length > 1 && hits.find(h => group.includes(h))) || hits[0];
   if (!group.includes(pick)) select(pick);
-  const moving = group.filter(g => !g.removed && !g.locked);
-  drag = {moving: moving.map(g => ({g, ox: g.x, oy: g.y})), sx: ev.clientX, sy: ev.clientY, box: bbox(moving), moved: false,
+  const moving = group.filter(g => !g.removed && !g.locked && (!isSplitMode() || inSplit(g)));
+  drag = {moving: moving.map(g => { const pos = posOf(g); return {g, ox: pos.x, oy: pos.y}; }), sx: ev.clientX, sy: ev.clientY, box: moving.length ? bbox(moving) : {l: 0, t: 0, r: 0, b: 0}, moved: false,
           cycle: chosen && hits.length > 1 ? {hits, at: hits.indexOf(pick)} : null};
   stage.setPointerCapture(ev.pointerId);
 });
@@ -815,18 +895,18 @@ stage.addEventListener("pointermove", ev => {
     drag.moved = true;
     const g = step(), b = drag.box;
     let dx = Math.round((ev.clientX - drag.sx) / scale / g) * g, dy = Math.round((ev.clientY - drag.sy) / scale / g) * g;
-    dx = clamp(dx, -b.l, PAGE.w - b.r); dy = clamp(dy, -b.t, PAGE.h - b.b);
+    dx = clamp(dx, -b.l, pageW() - b.r); dy = clamp(dy, -b.t, PAGE.h - b.b);
     let gx = null, gy = null;
     if ($("snapOn").checked && !ev.altKey) { const s = snap(b, dx, dy, drag.moving.map(m => m.g)); dx += s.dx; dy += s.dy; gx = s.gx; gy = s.gy; }
     showGuides(gx, gy);
-    for (const m of drag.moving) { m.g.x = m.ox + dx; m.g.y = m.oy + dy; place(m.g); }
+    for (const m of drag.moving) { setPosOf(m.g, m.ox + dx, m.oy + dy); place(m.g); }
     return;
   }
   const p = pagePoint(ev);
   if (band) {
     band.l = Math.min(band.x0, p.x); band.r = Math.max(band.x0, p.x); band.t = Math.min(band.y0, p.y); band.b = Math.max(band.y0, p.y);
     Object.assign(bandEl.style, {display: "block", left: band.l + "px", top: band.t + "px", width: band.r - band.l + "px", height: band.b - band.t + "px"});
-    const hit = items.filter(i => { if (i.removed || i.locked) return false; const r = rect(i); return r.l < band.r && r.r > band.l && r.t < band.b && r.b > band.t; });
+    const hit = items.filter(i => { if (i.removed || i.locked || (isSplitMode() && !inSplit(i))) return false; const r = rect(i); return r.l < band.r && r.r > band.l && r.t < band.b && r.b > band.t; });
     setGroup(band.base.concat(hit)); return;
   }
   const hits = hitsAt(p);   // only to show what is under the pointer
@@ -861,7 +941,7 @@ document.addEventListener("keydown", ev => {
   const d = ev.shiftKey ? 10 : 1;
   const move = {ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d]}[ev.key];
   if (!move) return;
-  const b = bbox(list), dx = clamp(move[0], -b.l, PAGE.w - b.r), dy = clamp(move[1], -b.t, PAGE.h - b.b);
+  const b = bbox(list), dx = clamp(move[0], -b.l, pageW() - b.r), dy = clamp(move[1], -b.t, PAGE.h - b.b);
   for (const it of list) shift(it, dx, dy);
   save(true); ev.preventDefault();
 });
@@ -869,12 +949,49 @@ document.addEventListener("keydown", ev => {
 // ---- zoom
 const ZOOMS = [0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
 function fit() {
-  const avail = window.innerWidth - 40, auto = Math.min(1.5, avail / PAGE.w);
+  const pw = pageW(), avail = window.innerWidth - 40, auto = Math.min(1.5, avail / PAGE.w);
   scale = zoom || auto;
+  stage.style.width = pw + "px";
   stage.style.transform = "scale(" + scale + ")";
-  zoomer.style.width = PAGE.w * scale + "px"; zoomer.style.height = PAGE.h * scale + "px";
+  zoomer.style.width = pw * scale + "px"; zoomer.style.height = PAGE.h * scale + "px";
   $("zv").textContent = zoom ? Math.round(scale * 100) + "%" : "";
 }
+// the right-hand-drive F10 has its nose to the right: every element moves to the mirrored place, and the values of a
+// wheel also change between top and bottom, because the left wheels are at the top there
+function mirrorPage() {
+  for (const it of items) {
+    const d = dims(it), wheel = it.kind === "value" && it.metric.startsWith("tire_");
+    it.x = Car.mirror - it.x - d.w; if (wheel) it.y = PAGE.h - it.y - d.h;
+    if (Number.isFinite(it.splitX) && Number.isFinite(it.splitY)) { it.splitX = Car.splitWidth - it.splitX - d.w; if (wheel) it.splitY = PAGE.h - it.splitY - d.h; }
+    place(it);
+  }
+  save();
+}
+$("driveSide").onchange = () => { if (!Car.data()) mirrorPage(); Car.repaint(); for (const it of items) place(it); save(); };
+$("seeSplit").onchange = () => { fit(); Car.repaint(); for (const it of items) place(it); showProps(); };
+const UNIT_PAIRS = [["tire_fl", "tire_fl_psi"], ["tire_fr", "tire_fr_psi"], ["tire_rl", "tire_rl_psi"], ["tire_rr", "tire_rr_psi"],
+                    ["km_regen", "km_regen_mi"], ["speed", "speed_mph"], ["boost", "boost_psi"], ["oil_pressure", "oil_pressure_psi"]];
+function switchUnits(toUk) {
+  let changed = 0;
+  for (const it of items) {
+    if (it.removed || it.kind !== "value") continue;
+    const pair = UNIT_PAIRS.find(p => p[toUk ? 0 : 1] === it.metric);
+    if (!pair) continue;
+    const next = pair[toUk ? 1 : 0], isTyre = pair[0].startsWith("tire_");
+    if (isTyre) {
+      for (const r of it.rules) r.val = toUk ? (r.val <= 5 ? Math.round(r.val * 14.5038) : r.val)
+                                             : (r.val >= 15 ? Math.round(r.val / 1.45038) / 10 : r.val);
+    }
+    if (pair[0] === "km_regen" && it.prefix === (toUk ? "KM REGEN" : "MI REGEN")) it.prefix = toUk ? "MI REGEN" : "KM REGEN";
+    if (pair[0] === "boost") it.digits = toUk ? Math.max(3, it.digits) : Math.min(2, it.digits);   // 1.4 bar is 20.3 psi
+    setMetric(it, next);
+    changed++;
+  }
+  showProps(); if (changed) save();
+  say(changed ? "Switched " + changed + " value(s) to " + (toUk ? "UK units (psi, mi, mph)." : "Metric units (bar, km, km/h).") : "No convertible values on the page.");
+}
+$("ukUnits").onclick = () => switchUnits(true);
+$("metricUnits").onclick = () => switchUnits(false);
 function zoomBy(dir) {
   const cur = scale, next = dir > 0 ? ZOOMS.find(z => z > cur + 0.01) : ZOOMS.slice().reverse().find(z => z < cur - 0.01);
   if (next) { zoom = next; fit(); }

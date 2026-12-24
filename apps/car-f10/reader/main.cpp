@@ -71,7 +71,7 @@ Status run(Transport& tunnel, Refusal& refused) {
                         stats.read(i, event.elapsed_ms);
                     }
             if (want && stats.due(now_ms)) {   // one line every 30 s: reads, reply times and age of each value
-                char line[256];
+                char line[768];
                 if (stats.format(line, sizeof line, now_ms, samples, mask) > 0) {
                     stamp(stderr, now_ms);
                     fprintf(stderr, "%s\n", line);

@@ -72,6 +72,6 @@ Use pictures you are allowed to use.
 
 ## Limits
 
-- Left-hand drive is assumed: the "driver's door" the car reports is drawn at the bottom.
+- The "driver's door" the car reports is drawn at the bottom, or at the top when **Right-hand drive** is chosen.
 - The other car changes the picture only. Which values can be read depends on the car's modules, not on the picture
   (see [DIDS.md](DIDS.md) and [TYRE-SENSORS.md](TYRE-SENSORS.md)); the app was tried on one F10 only.

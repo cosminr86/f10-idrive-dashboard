@@ -7,7 +7,8 @@
 #include <string.h>
 
 namespace dpf_dids {
-enum { slots = 4 };
+enum { core_slots = 4, slots = 17, max_gear_maps = 16 };
+enum GearSymbol { gear_park = 100, gear_reverse = 101, gear_neutral = 102, gear_drive = 103 };
 
 struct Row {
     unsigned did, first, bytes;
@@ -15,20 +16,59 @@ struct Row {
     int mul, div, add;
 };
 
+struct GearMap {
+    int raw, shown;
+};
+
 struct Table {
     Row rows[slots];
+    GearMap gear_maps[max_gear_maps];
+    unsigned gear_map_count;
 
-    Table() { memset(rows, 0, sizeof rows); }
+    Table() : gear_map_count(0) {
+        memset(rows, 0, sizeof rows);
+        memset(gear_maps, 0, sizeof gear_maps);
+    }
+
+    bool has(int slot) const { return slot >= 0 && slot < slots && rows[slot].did != 0; }
 
     unsigned mask() const {
         unsigned bits = 0;
-        for (int i = 0; i < slots; ++i) if (rows[i].did) bits |= 1u << i;
+        for (int i = 0; i < core_slots; ++i) if (rows[i].did) bits |= 1u << i;
         return bits;
     }
 
+    // what the page shows for the number the gearbox sends: a gear_map line decides, otherwise 0..99 is taken as it is.
+    // -1 for the rest: an unknown code must never look like one of the letters, which are numbered from 100
+    int mapGear(int raw) const {
+        for (unsigned i = 0; i < gear_map_count; ++i)
+            if (gear_maps[i].raw == raw) return gear_maps[i].shown;
+        return raw >= 0 && raw < gear_park ? raw : -1;
+    }
+
     bool line(const char* text) {
-        static const char* const names[] = {"soot_g", "km_since_regen", "exhaust_c", "diff_mbar"};
+        static const char* const names[slots] = {
+            "soot_g", "km_since_regen", "exhaust_c", "diff_mbar",
+            "ash_g10", "rpm", "map_mbar", "amb_mbar", "intake_c", "charge_c",
+            "rail_bar", "speed_kmh", "torque_nm", "air_kgh", "pedal_pct", "oil_mbar", "fuel_c"
+        };
         if (text[0] == '#' || text[0] == '\n' || text[0] == '\r' || !text[0]) return true;
+        if (!strncmp(text, "gear_map ", 9)) {
+            int raw = -1;
+            char token[8] = {};
+            if (sscanf(text + 9, "%i %7s", &raw, token) != 2 || raw < 0 || raw > 255 || token[1] != 0) return false;
+            int shown = -1;
+            if (token[0] == 'P' || token[0] == 'p') shown = gear_park;
+            else if (token[0] == 'R' || token[0] == 'r') shown = gear_reverse;
+            else if (token[0] == 'N' || token[0] == 'n') shown = gear_neutral;
+            else if (token[0] == 'D' || token[0] == 'd') shown = gear_drive;
+            else if (token[0] >= '0' && token[0] <= '9') shown = token[0] - '0';
+            if (shown < 0 || gear_map_count >= max_gear_maps) return false;
+            gear_maps[gear_map_count].raw = int(raw);
+            gear_maps[gear_map_count].shown = shown;
+            ++gear_map_count;
+            return true;
+        }
         char name[24], sign;
         Row row;
         if (sscanf(text, "%23s %4x %u %u %c %d %d %d", name, &row.did, &row.first, &row.bytes, &sign,

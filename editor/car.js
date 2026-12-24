@@ -4,8 +4,11 @@
 // doors and the lights, shows them behind the values and hands the result to layout.json as "car".
 // Doors and lights come either from pictures (compared with the shut, unlit one) or are drawn from a few points.
 const Car = (() => {
-  const VIEW = __CARVIEW__;       // {scale, left}: how large the car is on the page and where it starts
-  const F10 = __F10CAR__;         // the built-in car in the same form, for the preview
+  const VIEW = __CARVIEW__;       // {scale, left, splitScale, splitWidth, tireOut}
+  const F10_LHD = __F10CAR__;     // the built-in LHD F10
+  const F10_RHD = __F10CAR_RHD__; // the built-in UK RHD F10 (mirrored: the nose points to the right)
+  const rightHand = () => !!$("driveSide") && $("driveSide").value === "rhd";
+  const activeF10 = () => rightHand() ? F10_RHD : F10_LHD;
   const W = 1344, H = 756, MEMORY = "f10-dashboard-car-v1";
   const SLOTS = [["off", "Doors shut, lights off", "needed"], ["lit", "The same, head and tail lights on", ""],
     ["0", "Only the driver's door open (front, bottom side)", ""], ["1", "Only the passenger's door open (front, top side)", ""],
@@ -244,16 +247,20 @@ const Car = (() => {
     Array.isArray(c.cabin) && c.edit && Array.isArray(c.edit.open) && Array.isArray(c.edit.doors) && Array.isArray(c.edit.lamps));
 
   // ---- the picture behind the values
-  function place() {   // as layout.py places the car: page = offset + frame * s
-    const c = car || F10, [x0, y0, x1, y1] = c.box;
-    const s = Math.floor((x1 - x0) * VIEW.scale) / (x1 - x0), top = Math.floor((374 - Math.floor((y1 - y0) * VIEW.scale)) / 2);
-    return {s: s, ox: VIEW.left - x0 * s, oy: top - y0 * s};
+  function place(forSplit) {   // as layout.py places the car: page = offset + frame * s
+    const c = car || activeF10(), [x0, y0, x1, y1] = c.box;
+    const sc = forSplit ? VIEW.splitScale : VIEW.scale;
+    const w = Math.floor((x1 - x0) * sc), h = Math.floor((y1 - y0) * sc);
+    const s = w / (x1 - x0), left = forSplit ? Math.floor((VIEW.splitWidth - w) / 2) : c.left || VIEW.left, top = Math.floor((374 - h) / 2);
+    return {s: s, ox: left - x0 * s, oy: top - y0 * s, boxLeft: left};
   }
   async function paint() {
-    const doors = $("seeDoors").checked, lit = $("seeLights").checked, c = car || F10;
-    if (!car && !doors && !lit) { stage.style.backgroundImage = ""; return; }   // the built-in picture of the style sheet
-    const {s, ox, oy} = place(), out = canvas(1024, 374), x = context(out);
-    x.fillStyle = "#07090c"; x.fillRect(0, 0, 1024, 374);
+    const doors = $("seeDoors").checked, lit = $("seeLights").checked;
+    const rhd = $("driveSide") && $("driveSide").value === "rhd", split = $("seeSplit") && $("seeSplit").checked;
+    const c = car || activeF10(), pw = split ? VIEW.splitWidth : 1024;
+    if (!car && !doors && !lit && !rhd && !split) { stage.style.backgroundImage = ""; return; }   // the built-in picture of the style sheet
+    const {s, ox, oy} = place(split), out = canvas(pw, 374), x = context(out);
+    x.fillStyle = "#07090c"; x.fillRect(0, 0, pw, 374);
     x.imageSmoothingQuality = "high";
     for (const url of [lit ? c.lit : c.off].concat(doors ? c.doors : []))
       if (url) x.drawImage(await picture(url), ox, oy, W * s, H * s);
@@ -310,7 +317,8 @@ const Car = (() => {
     catch (e) { localStorage.removeItem(MEMORY); say("The car does not fit in the browser's memory: press Save before closing the page."); }
   }
   function show() {
-    $("carName").textContent = car ? car.name : "BMW F10 (built in)";
+    const rhd = $("driveSide") && $("driveSide").value === "rhd";
+    $("carName").textContent = car ? car.name : (rhd ? "BMW F10 (UK RHD, built in)" : "BMW F10 (built in)");
     $("carBack").classList.toggle("hidden", !car);
     $("carTools").classList.toggle("hidden", !car);
     for (const [key] of SLOTS) {
@@ -335,7 +343,9 @@ const Car = (() => {
   async function take(key, file) {
     const source = await fromFile(file);
     if (key === "off") {
+      const first = !car;
       car = await newCar(source, file.name.replace(/\.[^.]+$/, "").slice(0, 40));
+      if (first && rightHand()) mirrorPage();   // your own car always has its nose to the left
       say("Now check the points (wheels, doors, lamps).");
       return;
     }
@@ -361,7 +371,7 @@ const Car = (() => {
       table.appendChild(row);
     }
     $("carOpen").onclick = () => $("carPanel").classList.toggle("hidden");
-    $("carBack").onclick = () => run(async () => { car = null; });
+    $("carBack").onclick = () => run(async () => { car = null; if (rightHand()) mirrorPage(); });
     $("seeDoors").onchange = $("seeLights").onchange = () => run(async () => {});
     $("carPoints").onchange = () => {
       if ($("carPoints").checked) $("seeDoors").checked = $("seeLights").checked = true;
@@ -380,6 +390,22 @@ const Car = (() => {
       return run(async () => {});
     },
     load: other => run(async () => { car = usable(other) ? other : null; }),   // a layout file brings its car
+    repaint: () => run(async () => {}),
+    splitAnchor(metric, fx, fy, w, h) {
+      const c = car || activeF10(), fullP = place(false), splitP = place(true);
+      const map = {cabin_temp: [c.cabin, 0]};
+      ["tire_fl", "tire_fr", "tire_rl", "tire_rr"].forEach((wheel, i) => {   // the wheels at the bottom: down, the others up
+        const down = c.tyres[i][1] > c.tyres[i ^ 1][1];
+        map[wheel] = map[wheel + "_psi"] = [c.tyres[i], VIEW.tireOut[down ? 0 : 1]];
+      });
+      if (metric && map[metric]) {
+        const [pt, dy] = map[metric], px = splitP.ox + pt[0] * splitP.s, py = splitP.oy + pt[1] * splitP.s;
+        return {x: Math.round(clamp(px - w / 2, 0, VIEW.splitWidth - w)), y: Math.round(clamp(py - h / 2 + dy, 0, 374 - h)), follows: true};
+      }
+      const sx = Math.round(splitP.boxLeft + (fx - fullP.boxLeft) * (VIEW.splitScale / VIEW.scale));
+      return {x: Math.round(clamp(sx, 0, Math.max(0, VIEW.splitWidth - w))), y: Math.round(clamp(fy, 0, Math.max(0, 374 - h))), follows: false};
+    },
+    mirror: VIEW.mirror, splitWidth: VIEW.splitWidth,
     data: () => car,
     idle: () => work,
   };

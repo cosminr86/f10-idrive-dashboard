@@ -21,7 +21,7 @@
 namespace sport {
 
 enum Result { kBad, kPending, kRefused, kRange, kValue, kAck, kSkip };
-enum { kDdeMetrics = 4, kDynamic = 0xF303, kDde = 0x12, kRdc = 0x20, kEgs = 0x18 };
+enum { kCoreDdeMetrics = 4, kDynamic = 0xF303, kDde = 0x12, kRdc = 0x20, kEgs = 0x18 };
 
 inline const dpf_dids::Table& table() {
     static dpf_dids::Table loaded;
@@ -33,10 +33,10 @@ inline const dpf_dids::Table& table() {
     return loaded;
 }
 
-inline bool isDde(Metric metric) { return unsigned(metric) < kDdeMetrics; }
+inline bool isDde(Metric metric) { return ddeSlot(metric) >= 0; }
 
-// the DDE is a must; the others are optional and never end the reader
-inline bool optional(Metric metric) { return unsigned(metric) >= kDdeMetrics && unsigned(metric) < kCount; }
+// the four core DPF values are required when asked for; tyres, gearbox and extra engine values are optional and never end the reader
+inline bool optional(Metric metric) { return unsigned(metric) >= kCoreDdeMetrics && unsigned(metric) < unsigned(kCount); }
 
 // where a value is asked for: the built-in identifier, or one of apps/car-f10/extra-ids.cfg compiled in by the build.
 // The engine values are not here, their identifiers are in the installed table
@@ -82,28 +82,32 @@ inline unsigned steps(Metric metric) { return isDde(metric) ? 3u : 1u; }
 // engine unit costs three of them, so each is read only as often as it changes: the gear within a second (it goes first,
 // see Session::queue), the gearbox oil and the DPF pressure every 3 s, the exhaust every 5 s, the soot, which builds up
 // over many minutes, every 30 s, the km since the regeneration every minute and the tyres every 5 minutes (one read gives
-// the pressure and the temperature of a wheel together). That asks for about three exchanges a second; the page keeps
-// the last value in between
+// the pressure and the temperature of a wheel together). The page keeps the last value in between. The page asks only for
+// what its layout shows; with several fast engine values the times stretch: in a simulation with gear, boost, engine speed
+// and torque together the gear came every 1.3 s and the other three about every 3 s
 inline long long period(Metric metric) {
     switch (metric) {
         case kGear: return 1000;
-        case kGearboxOil: return 3000;
+        case kRpm: case kMap: case kTorque: case kPedal: case kSpeed: return 1500;
+        case kGearboxOil: case kPressure: case kRail: case kOilPressure: case kAirFlow: return 3000;
+        case kExhaust: case kChargeTemp: case kIntakeTemp: return 5000;
+        case kSoot: case kAmbient: case kFuelTemp: return 30000;
+        case kKm: case kAsh: return 60000;
         case kTyre0: case kTyre1: case kTyre2: case kTyre3: return 300000;
-        case kKm: return 60000;
-        case kSoot: return 30000;
-        case kExhaust: return 5000;
-        default: return 3000;   // the differential pressure of the DPF
+        default: return 3000;
     }
 }
 
 inline unsigned did(Metric metric) {
-    if (unsigned(metric) >= kCount) return 0;
-    return isDde(metric) ? unsigned(table().rows[metric].did) : source(metric).did;
+    if (unsigned(metric) >= unsigned(kCount)) return 0;
+    const int slot = ddeSlot(metric);
+    return slot >= 0 ? unsigned(table().rows[slot].did) : source(metric).did;
 }
 
 // the number of bytes of the field a value is made of (for the log)
 inline unsigned fieldBytes(Metric metric) {
-    return isDde(metric) ? table().rows[metric].bytes : metric <= kTyre3 ? 12u : 2u;
+    const int slot = ddeSlot(metric);
+    return slot >= 0 ? table().rows[slot].bytes : metric <= kTyre3 ? 12u : 2u;
 }
 
 // the tunnel header with the unit's address, then the length and the UDS request
@@ -118,11 +122,12 @@ inline std::vector<uint8_t> frame(unsigned address, const uint8_t* uds, unsigned
 inline std::vector<uint8_t> request(Metric metric, unsigned step) {
     const unsigned id = did(metric);
     if (!id || step >= steps(metric)) return std::vector<uint8_t>();
-    if (!isDde(metric)) {
+    const int slot = ddeSlot(metric);
+    if (slot < 0) {
         const uint8_t read[] = {0x22, uint8_t(id >> 8), uint8_t(id)};
         return frame(unit(metric), read, sizeof read);
     }
-    const dpf_dids::Row& row = table().rows[metric];
+    const dpf_dids::Row& row = table().rows[slot];
     if (step == 0) {
         const uint8_t clear[] = {0x2C, 0x03, 0xF3, 0x03};
         return frame(kDde, clear, sizeof clear);
@@ -176,7 +181,7 @@ inline bool gearboxField(Metric metric, const uint8_t* d, size_t size, Reading& 
         out.value = celsius;
         return true;
     }
-    if (out.raw > 99) return false;
+    if (out.raw > 255) return false;
     out.value = int(out.raw);
     return true;
 }
@@ -191,19 +196,21 @@ inline Result decode(Metric metric, unsigned step, const uint8_t* p, size_t size
     const unsigned count = be16(p + 7);
     if (size - 9 != count) return kBad;
     const uint8_t* uds = p + 9;
-    if (!isDde(metric)) {
+    const int slot = ddeSlot(metric);
+    if (slot < 0) {
         if (count == 3 && uds[0] == 0x7F && uds[1] == 0x22) return optionalRefusal(uds[2], out);
         if (count < 3 || uds[0] != 0x62 || be16(uds + 1) != did(metric)) return kBad;
         out.bytes = count - 3;
         const bool ok = metric <= kTyre3 ? tyreField(uds + 3, count - 3, out) : gearboxField(metric, uds + 3, count - 3, out);
         return ok ? kValue : kSkip;
     }
-    if (count == 3 && uds[0] == 0x7F && uds[1] == (step == 2 ? 0x22 : 0x2C)) return negativeReply(uds[2], out);
+    if (count == 3 && uds[0] == 0x7F && uds[1] == (step == 2 ? 0x22 : 0x2C))
+        return soft ? optionalRefusal(uds[2], out) : negativeReply(uds[2], out);
     if (step < 2) return count >= 4 && uds[0] == 0x6C && uds[1] == (step == 0 ? 3 : 1) &&
                          be16(uds + 2) == kDynamic ? kAck : kBad;
-    if (count != 3 + table().rows[metric].bytes || uds[0] != 0x62 || be16(uds + 1) != kDynamic) return kBad;
-    out.bytes = table().rows[metric].bytes;
-    return table().decodeField(metric, uds + 3, count - 3, out.raw, out.value) ? kValue : kRange;
+    if (count != 3 + table().rows[slot].bytes || uds[0] != 0x62 || be16(uds + 1) != kDynamic) return kBad;
+    out.bytes = table().rows[slot].bytes;
+    return table().decodeField(slot, uds + 3, count - 3, out.raw, out.value) ? kValue : (soft ? kSkip : kRange);
 }
 
 }

@@ -9,7 +9,21 @@
 namespace sport {
 
 // the order is the bit of the metric in the page's request and the place of its pair in the record
-enum Metric { kSoot, kKm, kExhaust, kPressure, kTyre0, kTyre1, kTyre2, kTyre3, kGearboxOil, kGear, kCount };
+enum Metric {
+    kSoot, kKm, kExhaust, kPressure,
+    kTyre0, kTyre1, kTyre2, kTyre3,
+    kGearboxOil, kGear,
+    kAsh, kRpm, kMap, kAmbient, kIntakeTemp, kChargeTemp,
+    kRail, kSpeed, kTorque, kAirFlow, kPedal, kOilPressure, kFuelTemp,
+    kCount
+};
+
+// slot index in dpf_dids::Table (0..3 core DPF, 4..16 extra N47 DDE metrics), or -1 for non-DDE units
+inline int ddeSlot(Metric metric) {
+    if (unsigned(metric) < 4u) return int(metric);
+    if (metric >= kAsh && metric < kCount) return 4 + int(metric - kAsh);
+    return -1;
+}
 
 // The wheel is packed in one number: position (0 front left, 1 front right, 2 rear left, 3 rear right) in bits 24-25,
 // the temperature plus 64 in bits 16-23, the pressure in millibar (absolute) in bits 0-15.

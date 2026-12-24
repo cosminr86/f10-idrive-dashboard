@@ -18,11 +18,16 @@ CAPTION = "#d5dae1"   # the texts of a value, unless the editor gives them a col
 TEXT_COLORS = {"white": WHITE, "blue": LIGHT, "grey": "#8f99a6", "red": RED, "yellow": "#ffb020", "green": GREEN}
 CATALOG = {m["id"]: m for m in json.loads((HERE / "values.json").read_text(encoding="utf-8"))}
 
-# the values the page knows (the enumerators are in page/plan_types.hpp); the wheels are front left, front right, rear left, rear right
+# the values the page knows (the enumerators are in page/plan_types.hpp); indices 0..17 stay fixed for existing plans
 SHOWN = {"cabin_temp": "kCabin", "water_temp": "kWater", "oil_temp": "kOil", "gearbox_temp": "kGearbox", "gear": "kGear",
          "battery": "kBattery", "pre_dpf_temp": "kExhaust", "km_regen": "kKm", "diff_dpf": "kPressure", "soot": "kSoot",
          "tire_fl": "kTireP0", "tire_fr": "kTireP1", "tire_rl": "kTireP2", "tire_rr": "kTireP3",
-         "tire_temp_fl": "kTireT0", "tire_temp_fr": "kTireT1", "tire_temp_rl": "kTireT2", "tire_temp_rr": "kTireT3"}
+         "tire_temp_fl": "kTireT0", "tire_temp_fr": "kTireT1", "tire_temp_rl": "kTireT2", "tire_temp_rr": "kTireT3",
+         "ash": "kAsh", "rpm": "kRpm", "boost": "kBoost", "intake_temp": "kIntakeTemp", "charge_temp": "kChargeTemp",
+         "rail": "kRail", "speed": "kSpeed", "torque": "kTorque", "turbo_cooldown": "kTurboCooldown",
+         "air_flow": "kAirFlow", "pedal": "kPedal", "oil_pressure": "kOilPressure", "fuel_temp": "kFuelTemp",
+         "tire_fl_psi": "kTireP0Psi", "tire_fr_psi": "kTireP1Psi", "tire_rl_psi": "kTireP2Psi", "tire_rr_psi": "kTireP3Psi",
+         "km_regen_mi": "kKmMi", "speed_mph": "kSpeedMph", "boost_psi": "kBoostPsi", "oil_pressure_psi": "kOilPressurePsi"}
 MAX_RULES, MAX_SETS = 4, 5
 FIRST_IMAGE = 58000   # the pictures made here are numbered from this one
 
@@ -86,6 +91,9 @@ def clean_value(raw):
             rules.append({"op": r["op"], "val": r["val"], "color": r["color"]})
     colour = raw.get("text_color")
     size = raw.get("text_size")
+    split = raw.get("split") if isinstance(raw.get("split"), bool) else None
+    sx = clamp(js_round(raw["split_x"]), 0, 690) if number(raw.get("split_x")) else None
+    sy = clamp(js_round(raw["split_y"]), 0, 374) if number(raw.get("split_y")) else None
     return {
         "builtin": raw.get("builtin") if raw.get("builtin") in OLD else None, "compact": bool(raw.get("compact")),
         "metric": c["id"], "decimals": int(c["decimals"]), "x": js_round(raw["x"]), "y": js_round(raw["y"]),
@@ -99,7 +107,7 @@ def clean_value(raw):
         "bold": bool(raw.get("text_bold")), "above": raw.get("text_position") == "above",
         "dx": clamp(js_round(raw["text_dx"]) if number(raw.get("text_dx")) else 0, -300, 300),
         "dy": clamp(js_round(raw["text_dy"]) if number(raw.get("text_dy")) else 0, -300, 300),
-        "rules": rules[:3],
+        "rules": rules[:3], "split": split, "split_x": sx, "split_y": sy,
     }
 
 
@@ -153,15 +161,16 @@ def fade(image, percent_):
     return image
 
 
-def glyph_set(height, colour, opacity, point=False):
-    """twelve pictures: 0 to 9, a minus and nothing. With point the picture is wider by the room of a decimal point,
-    which is drawn at its left (the first figure after the point carries it)"""
+def glyph_set(height, colour, opacity, point=False, gear=False):
+    """twelve pictures: 0 to 9, a minus and nothing (plus P, R, N, D for gear sets). With point the picture is wider by
+    the room of a decimal point, which is drawn at its left (the first figure after the point carries it)"""
     cw, pw = js_round(height * 0.55), js_round(height * 0.23)
     top = math.ceil(rise("0", height, "Bold"))
     face = font(height, "Bold")
     left = pw if point else 0
     out = []
-    for char in "0123456789\u2212 ":
+    alphabet = "0123456789\u2212 PRND" if gear and not point else "0123456789\u2212 "
+    for char in alphabet:
         image = Image.new("RGBA", (cw + left, top + 1))
         draw = ImageDraw.Draw(image)
         if char != " ":
@@ -210,9 +219,10 @@ class Pictures:
         return base
 
     def glyphs(self, v, colour, point):
-        key = (v["height"], colour, v["opacity"], point)
+        gear = v["metric"] == "gear" and not point
+        key = (v["height"], colour, v["opacity"], point, gear)
         if key not in self.sets:
-            self.sets[key] = self.add(glyph_set(v["height"], colour, v["opacity"], point))
+            self.sets[key] = self.add(glyph_set(v["height"], colour, v["opacity"], point, gear))
         return self.sets[key]
 
 

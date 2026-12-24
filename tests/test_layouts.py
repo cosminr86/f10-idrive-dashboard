@@ -158,5 +158,59 @@ with tempfile.TemporaryDirectory() as tmp:
     ok(snapshot(payload)["plan.cfg"] == made["plan.cfg"], "the original layout comes back")
     ok(entries(payload) == original, "and the F10 with it")
 
+    print("UK RHD, unlocked metrics and configurable split screen")
+    uk_layout = dict(
+        data,
+        app_name="F10 UK",
+        drive_side="rhd",
+        dpf=dict(data.get("dpf") or {}, split=True),
+        texts=[{"text": "520d", "x": 30, "y": 40, "size": 22, "color": "white", "bold": True, "split": True}],
+        values=[
+            {"metric": "tire_fl_psi", "x": 225, "y": 328, "digits": 2, "height": 34, "pill": False, "unit": "psi"},
+            {"metric": "tire_fr_psi", "x": 225, "y": 28, "digits": 2, "height": 34, "pill": False, "unit": "psi"},
+            {"metric": "boost", "x": 790, "y": 60, "digits": 2, "height": 32, "pill": True, "prefix": "BOOST", "unit": "bar",
+             "split": True, "split_x": 520, "split_y": 20},
+            {"metric": "turbo_cooldown", "x": 790, "y": 140, "digits": 2, "height": 32, "pill": True, "prefix": "TURBO", "unit": "s"},
+            {"metric": "km_regen_mi", "x": 790, "y": 220, "digits": 4, "height": 30, "pill": False, "prefix": "REGEN", "unit": "mi"},
+            {"metric": "gear", "x": 444, "y": 150, "digits": 1, "height": 39, "pill": True, "split": True},
+            {"metric": "cabin_temp", "x": 519, "y": 137, "digits": 3, "height": 36, "pill": True, "prefix": "CABIN", "unit": "°C",
+             "split": False},
+        ],
+    )
+    uk_path = Path(tmp) / "uk_rhd.json"
+    uk_path.write_text(json.dumps(uk_layout), encoding="utf-8")
+    before = snapshot(payload)
+    (payload / "dpf-dids.cfg").write_text("soot_g 44BE 0 2 u 15259 1000000 0\n", encoding="utf-8")
+    try:
+        layouts.apply(uk_path, payload)
+        refused = False
+    except layouts.LayoutError:
+        refused = True
+    (payload / "dpf-dids.cfg").unlink()
+    ok(refused and snapshot(payload) == before, "an app built before these values: refused, nothing changes")
+    shutil.copyfile(ROOT / "apps/car-f10/dpf-dids.cfg", payload / "dpf-dids.cfg")
+    layouts.apply(uk_path, payload)
+    uk_snap = snapshot(payload)
+    uk_pics = entries(payload)
+    ok(uk_pics["56000.png"] != original["56000.png"] and uk_pics["56301.png"] != original["56301.png"],
+       "the right-hand-drive F10 has its own car and door pictures")
+    def rows(name):
+        """how much light each row of the full page has"""
+        page = Image.new("RGBA", (1024, 374), "black")
+        page.alpha_composite(Image.open(io.BytesIO(name)).convert("RGBA"))
+        return list(page.convert("L").resize((1, 374), Image.Resampling.BOX).tobytes())
+
+    left, right = rows(original["56000.png"]), rows(uk_pics["56000.png"])
+    apart = lambda a, b: sum(abs(x - y) for x, y in zip(a, b))
+    # the drawing shows the near side of the car at the bottom: mirrored it keeps its rows, upside down it hangs in the air
+    ok(2 * apart(left, right) < apart(left[::-1], right), "and it stands on its wheels")
+    ok(len(uk_snap["CarF10_ALL_Images.zip"]) < 1_015_000, "UK RHD + N47 metrics + P/R/N gear glyphs fit image limit")
+    xml_text = uk_snap["CarF10.xml"].decode("utf-8")
+    ok('conditionType="LAYOUTBAG"' in xml_text and 'conditionValue="1" value="524"' in xml_text,
+       "opted-in value is positioned inside the 690 px split screen")
+
+    layouts.apply(default, payload)
+    ok(snapshot(payload)["plan.cfg"] == made["plan.cfg"], "restoring default after UK RHD matches original plan")
+
 print(f"\n{total} checks, {failed} failures")
 sys.exit(bool(failed))

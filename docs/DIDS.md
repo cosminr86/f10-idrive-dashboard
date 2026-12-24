@@ -15,7 +15,27 @@ yours.
 This DDE rejects a direct `22 <DID>` (NRC 0x31). The reader reads the way ISTA does, through the dynamic identifier
 `F303` (`2C 03`, `2C 01`, `22 F303`), about 240 ms per value.
 
-These four come from `apps/car-f10/dpf-dids.cfg`, one line each: `name did first_byte bytes sign mul div add`. A DID of
+More engine values, used only when the layout shows them. The identifiers and formulas come from the `D72N47A0` table;
+**none has been read on a car yet**, check them with the tool below. If the engine refuses one, only that value stays a
+dash.
+
+| Value | DID | Formula |
+|---|---|---|
+| DPF ash | `44BD` | raw x 0.015259 g |
+| Engine speed | `5955` | raw / 2 rpm |
+| Boost | `4841` - `4CF0` | (intake manifold - ambient) x 0.091554 mbar |
+| Intake air, charge air temperature | `47ED`, `4843` | raw / 10 - 273 °C, raw / 100 - 100 °C |
+| Rail pressure | `4748` | raw x 0.045777 bar |
+| Road speed | `4C14` | raw x 0.004578 km/h |
+| Engine torque | `48A5` | raw x 0.114443 - 2500 Nm |
+| Air flow, accelerator pedal | `47DC`, `4236` | raw / 10 kg/h, raw x 0.012207 % |
+| Oil pressure | `4B5E` | raw mbar |
+| Fuel temperature | `4459` | raw / 100 - 50 °C |
+
+**Turbo cool-down** is not read from the car. The page estimates it from engine speed and torque; it knows nothing of
+what happened while the page was closed. Treat it as a hint.
+
+These identifiers come from `apps/car-f10/dpf-dids.cfg`, one line each: `name did first_byte bytes sign mul div add`. A DID of
 `0000` means unknown and nothing is sent for it. Do not guess identifiers. Rebuild after changing the file.
 
 ## Gearbox (EGS, address 0x18), SGBD `GSB231`, UDS
@@ -23,7 +43,7 @@ These four come from `apps/car-f10/dpf-dids.cfg`, one line each: `name did first
 | Value | Request | Formula | State |
 |---|---|---|---|
 | Oil temperature | `22 DA 12` | raw - 48 °C | verified with Tool32 |
-| Gear | `22 DA 2E` | shown as is when 0 to 9 | mapping to gears not verified |
+| Gear | `22 DA 2E` | 0..9 as-is, plus `gear_map <raw> <P\|R\|N\|D>` in `dpf-dids.cfg` | run `python tools/verify_enet_dids.py --watch-gear 15` to verify P/R/N codes |
 
 ## Tyre pressure module (RDC, address 0x20), SGBD `RDCUDS`, UDS
 
@@ -37,6 +57,13 @@ If yours differs by 0.1 bar, adjust that constant.
 The same reply holds each sensor's identifier. How to read it, and where other cars keep it:
 [TYRE-SENSORS.md](TYRE-SENSORS.md). Extra identifiers for the reader go in
 [`apps/car-f10/extra-ids.cfg`](../apps/car-f10/extra-ids.cfg), read when the app is built.
+
+## Checking the values from a laptop
+
+`python tools/verify_enet_dids.py` reads every value above over the ENET cable, without installing anything, and prints
+it with its raw bytes. `--watch-gear 15` prints the gear codes while you move the selector (car parked, foot on the
+brake); put them in `dpf-dids.cfg` as `gear_map` lines. Close the Dashboard page first: its reader uses the same dynamic
+identifier. `--self-test` runs without a car.
 
 ## Finding identifiers on another engine
 

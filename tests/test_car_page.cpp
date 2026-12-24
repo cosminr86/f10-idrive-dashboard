@@ -56,8 +56,9 @@ static std::string shows(const unsigned* ids, unsigned shown, int* colour = 0) {
         char glyph = '?';
         for (unsigned k = 0; k < plan_max_sets; ++k) {
             const unsigned base = int(i) == v.point ? v.point_set[k] : v.set[k];
-            if (base && id >= base && id < base + 12) {
-                glyph = id - base < 10 ? char('0' + id - base) : id - base == 10 ? '-' : ' ';
+            if (base && id >= base && id < base + 16) {
+                const unsigned off = id - base;
+                glyph = off < 10 ? char('0' + off) : off == 10 ? '-' : off == 11 ? ' ' : "PRND"[off - 12];
                 set = int(k);
             }
         }
@@ -292,6 +293,18 @@ int main() {
     car.gear(12, 2200);
     car.select(none, ids);
     CHECK(SHOWS(kGear, "-"));
+    car.gear_symbol('P', 2210);
+    car.select(none, ids);
+    CHECK(SHOWS(kGear, "P"));
+    car.gear_symbol('R', 2220);
+    car.select(none, ids);
+    CHECK(SHOWS(kGear, "R"));
+    car.gear_symbol('N', 2230);
+    car.select(none, ids);
+    CHECK(SHOWS(kGear, "N"));
+    car.gear_symbol('D', 2240);
+    car.select(none, ids);
+    CHECK(SHOWS(kGear, "D"));
     // the km since the regeneration: shown as they are, a dash when they do not fit in the cells
     car.km(123, 2000);
     car.select(none, ids);
@@ -307,12 +320,23 @@ int main() {
     car.enter();
     const uint64_t t = page_runtime::now_ms();
     {
-        char text[256];
-        snprintf(text, sizeof text, "C1 %llu 0 18 0 123 0 250 0 19 0 %d 200 %d 400 %d 300 %d 100 48 0 6\n",
-                 (unsigned long long)(t + 500), sport::packTyre(0, 9, 3475), sport::packTyre(1, 7, 3475),
-                 sport::packTyre(2, 8, 3425), sport::packTyre(3, 8, 3450));
+        long long age[sport::kCount];
+        int val[sport::kCount];
+        for (int i = 0; i < sport::kCount; ++i) { age[i] = -1; val[i] = 0; }
+        age[sport::kSoot] = 0; val[sport::kSoot] = 18;
+        age[sport::kKm] = 0; val[sport::kKm] = 123;
+        age[sport::kExhaust] = 0; val[sport::kExhaust] = 250;
+        age[sport::kPressure] = 0; val[sport::kPressure] = 19;
+        age[sport::kTyre0] = 0; val[sport::kTyre0] = sport::packTyre(0, 9, 3475);
+        age[sport::kTyre1] = 200; val[sport::kTyre1] = sport::packTyre(1, 7, 3475);
+        age[sport::kTyre2] = 400; val[sport::kTyre2] = sport::packTyre(2, 8, 3425);
+        age[sport::kTyre3] = 300; val[sport::kTyre3] = sport::packTyre(3, 8, 3450);
+        age[sport::kGearboxOil] = 100; val[sport::kGearboxOil] = 48;
+        age[sport::kGear] = 0; val[sport::kGear] = 6;
         FILE* f = fopen("d", "w");
-        fputs(text, f);
+        fprintf(f, "C1 %llu", (unsigned long long)(t + 500));
+        for (int i = 0; i < sport::kCount; ++i) fprintf(f, " %lld %d", age[i], val[i]);
+        fputc('\n', f);
         fclose(f);
     }
     car.expire(t + 1000);
@@ -324,11 +348,11 @@ int main() {
     CHECK(SHOWS(kGearbox, "48") && colour_of(ids, kGearbox) == 1);   // 48 C, cold
     // a pressure below the atmosphere is no pressure: the wheel keeps what it showed
     {
-        char text[256];
-        snprintf(text, sizeof text, "C1 %llu -1 0 -1 0 -1 0 -1 0 0 %d -1 0 -1 0 -1 0 -1 0 -1 0\n", (unsigned long long)(t + 600),
-                 sport::packTyre(2, 8, 950));
         FILE* f = fopen("d", "w");
-        fputs(text, f);
+        fprintf(f, "C1 %llu", (unsigned long long)(t + 600));
+        for (int i = 0; i < sport::kCount; ++i)
+            fprintf(f, " %d %d", i == sport::kTyre0 ? 0 : -1, i == sport::kTyre0 ? sport::packTyre(2, 8, 950) : 0);
+        fputc('\n', f);
         fclose(f);
     }
     car.expire(t + 1100);
@@ -364,6 +388,82 @@ int main() {
         slow.expire(5000 + 200000);
         slow.select(none, seen);
         CHECK(shows(seen, kBattery) == "87");
+    }
+    {   // UK imperial conversions, unlocked N47 engine metrics, turbo cooldown and smart plan-driven demand filtering
+        const char* const extra_plan =
+            "F10PLAN 1\n"
+            "models 27\n"
+            "ring 0\narms 0\nlights_front 200\nlights_rear 201\ndpf_pill 0\ndpf_dot 0\nsoot 0\ndoors 202\n"
+            "value 20 3 1 2 0 0 206 1000 0 0 0 0 1100 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+            "value 37 3 1 2 0 0 209 1000 0 0 0 0 1100 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+            "value 19 4 0 -1 0 0 212 1200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+            "value 26 3 0 -1 0 0 216 1200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+            "value 31 2 0 -1 0 0 219 1200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+            "value 35 3 0 -1 0 0 221 1200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+            "value 36 3 0 -1 0 0 224 1200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+            "end 7\n";
+        CHECK(write_plan(extra_plan) && load_plan("plan.cfg", plan));
+        Car uk;
+        uk.enter();
+        uk.expire(1000);
+        // Only tyres (for kTireP0Psi) exist without a DPF DID table; gearbox, gear and DPF are NOT polled!
+        char want[64] = {};
+        FILE* wf = fopen("w", "r");
+        CHECK(wf && fgets(want, sizeof want, wf));
+        if (wf) fclose(wf);
+        unsigned long long wstamp = 0;
+        unsigned wmask = 0;
+        CHECK(sscanf(want, "%llu 250 %u", &wstamp, &wmask) == 2 &&
+              wmask == (1u << sport::kTyre0 | 1u << sport::kTyre1 | 1u << sport::kTyre2 | 1u << sport::kTyre3));
+
+        uk.tire_millibar(0, 2400, 2000);          // 2.40 bar -> 35 psi
+        uk.km(123, 2000);                         // 123 km -> 76 mi
+        uk.speed(87, 2000);                       // 87 km/h -> 54 mph
+        uk.boost_mbar(2400, 1000, 2000);          // 1.4 bar -> 20.3 psi
+        uk.rpm(3500, 2000);
+        uk.torque(380, 2000);
+        for (unsigned at = 4000; at <= 32000; at += 2000) uk.rpm(3500, at);   // 30 s of pulling -> 40 s turbo cooldown
+        unsigned uk_ids[max_images];
+        uk.select(none, uk_ids);
+        CHECK(shows(uk_ids, kTireP0Psi) == "35");
+        CHECK(shows(uk_ids, kKmMi) == "76");
+        CHECK(shows(uk_ids, kSpeedMph) == "54");
+        CHECK(shows(uk_ids, kBoost) == "1.4");
+        CHECK(shows(uk_ids, kBoostPsi) == "20.3");
+        CHECK(shows(uk_ids, kRpm) == "3500");
+        CHECK(shows(uk_ids, kTurboCooldown) == "40");
+        uk.rpm(830, 47000);
+        uk.torque(25, 47000);                     // 15 s idling -> cools to 25 s
+        uk.select(none, uk_ids);
+        CHECK(shows(uk_ids, kTurboCooldown) == "25");
+        uk.rpm(3500, 647000);                     // the page was closed for 10 minutes: no more than 10 s of pulling
+        uk.torque(380, 647000);
+        uk.select(none, uk_ids);
+        CHECK(atoi(shows(uk_ids, kTurboCooldown).c_str()) <= 25);
+    }
+    {   // the page reads one record many times: the turbo estimate must not move until there is a newer reading
+        CHECK(write_plan("F10PLAN 1\nmodels 2\nring 0\narms 0\nlights_front 0\nlights_rear 0\ndpf_pill 0\ndpf_dot 0\n"
+                         "soot 0\ndoors 0\n"
+                         "value 26 2 0 -1 0 0 200 1200 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\nend 1\n"));
+        Car once;
+        once.enter();
+        const uint64_t start = page_runtime::now_ms();
+        FILE* f = fopen("d", "w");
+        fprintf(f, "C1 %llu", (unsigned long long)(start + 1000));
+        for (int i = 0; i < sport::kCount; ++i)
+            fprintf(f, " %d %d", i == sport::kRpm ? 500 : i == sport::kTorque ? 0 : -1,
+                    i == sport::kRpm ? 3500 : i == sport::kTorque ? 380 : 0);
+        fputc('\n', f);
+        fclose(f);
+        for (unsigned i = 0; i < 200; ++i) once.expire(start + 1000 + 10 * i);
+        unsigned seen[max_images];
+        once.select(none, seen);
+        CHECK(atoi(shows(seen, kTurboCooldown).c_str()) <= 1);
+    }
+    {   // a gear code that gear_map does not know is not shown, whatever its number: 100 to 103 are the letters
+        const dpf_dids::Table unmapped;
+        CHECK(unmapped.mapGear(6) == 6 && unmapped.mapGear(100) == -1 && unmapped.mapGear(103) == -1 &&
+              unmapped.mapGear(255) == -1);
     }
     printf("%d checks, %d failures\n", checks, failures);
     return failures != 0;

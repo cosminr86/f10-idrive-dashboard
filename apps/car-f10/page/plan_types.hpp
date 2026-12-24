@@ -5,11 +5,15 @@
 #define APPS_CAR_F10_PAGE_PLAN_TYPES_HPP
 
 namespace sport_page {
-// what a value on the page can show
+// what a value on the page can show (indices 0..17 stay fixed for existing plan.cfg files)
 enum Shown {
     kCabin, kWater, kOil, kGearbox, kGear, kBattery, kExhaust, kKm, kPressure, kSoot,
-    kTireP0, kTireP1, kTireP2, kTireP3,   // pressure of the wheels: front left, front right, rear left, rear right
+    kTireP0, kTireP1, kTireP2, kTireP3,   // pressure of the wheels: front left, front right, rear left, rear right (bar)
     kTireT0, kTireT1, kTireT2, kTireT3,   // temperature of the same wheels
+    kAsh, kRpm, kBoost, kIntakeTemp, kChargeTemp, kRail, kSpeed, kTorque,
+    kTurboCooldown, kAirFlow, kPedal, kOilPressure, kFuelTemp,
+    kTireP0Psi, kTireP1Psi, kTireP2Psi, kTireP3Psi,
+    kKmMi, kSpeedMph, kBoostPsi, kOilPressurePsi,
     kShownCount
 };
 

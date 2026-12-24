@@ -26,11 +26,14 @@ struct Inputs {
     Reading lateral_mg, longitudinal_mg;  // right and acceleration are positive
     Reading interior10, battery, lights;
     Reading water, oil, gearbox;          // degrees C
-    Reading gear;                         // the gear the gearbox reports, as it reports it
+    Reading gear;                         // 0..99, or 100..103 for P, R, N, D
     Reading tire10[4];                    // front left, front right, rear left, rear right, in tenths of bar
+    Reading tire_mbar[4];                 // gauge pressure of the same wheels in millibar (for psi conversion)
     Reading tire_temp[4];                 // the same wheels, degrees C
     Reading soot, exhaust, pressure;      // DPF: g, degrees C (before the filter), hPa (difference)
     Reading km;                           // km since the last regeneration of the DPF
+    Reading ash10, rpm, map_mbar, amb_mbar, intake_temp, charge_temp, rail, speed_kmh, torque_nm;
+    Reading turbo_cooldown, air_flow, pedal, oil_mbar, fuel_temp;
     Reading door[4];                      // driver, passenger, rear driver's side, rear passenger's side: not 0 = open
 };
 
@@ -67,8 +70,24 @@ struct Board : ImageSet<plan_first, plan_first + plan_max_models - 1> {
         copy(*this, out);
     }
 
-    // the glyph of a figure in a set of twelve: 0-9, a minus and nothing
-    enum { minus = 10, nothing = 11 };
+    // the glyph of a figure in a set of twelve: 0-9, a minus and nothing (gear sets add P, R, N, D at 12..15)
+    enum { minus = 10, nothing = 11, glyph_p = 12, glyph_r = 13, glyph_n = 14, glyph_d = 15 };
+    enum { gear_park = 100, gear_reverse = 101, gear_neutral = 102, gear_drive = 103 };
+
+    static int mbar_to_psi(int mbar) {
+        const int64_t scaled = int64_t(mbar) * 145038;
+        return int((scaled + (scaled >= 0 ? 5000000 : -5000000)) / 10000000);
+    }
+
+    static int mbar_to_psi10(int mbar) {
+        const int64_t scaled = int64_t(mbar) * 145038;
+        return int((scaled + (scaled >= 0 ? 500000 : -500000)) / 1000000);
+    }
+
+    static int km_to_miles(int km) {
+        const int64_t scaled = int64_t(km) * 621371;
+        return int((scaled + (scaled >= 0 ? 500000 : -500000)) / 1000000);
+    }
 
     // the value a page entry shows, as a whole number of its smallest unit
     static bool reading(const Inputs& in, unsigned shown, int& value) {
@@ -84,9 +103,53 @@ struct Board : ImageSet<plan_first, plan_first + plan_max_models - 1> {
         case kKm: r = &in.km; break;
         case kPressure: r = &in.pressure; break;
         case kSoot: r = &in.soot; break;
+        case kAsh: r = &in.ash10; break;
+        case kRpm: r = &in.rpm; break;
+        case kBoost:
+            if (!in.map_mbar.ok() || !in.amb_mbar.ok()) return false;
+            {
+                const int diff = in.map_mbar.value - in.amb_mbar.value;
+                value = (diff + (diff >= 0 ? 50 : -50)) / 100;
+                return true;
+            }
+        case kBoostPsi:
+            if (!in.map_mbar.ok() || !in.amb_mbar.ok()) return false;
+            value = mbar_to_psi10(in.map_mbar.value - in.amb_mbar.value);
+            return true;
+        case kIntakeTemp: r = &in.intake_temp; break;
+        case kChargeTemp: r = &in.charge_temp; break;
+        case kRail: r = &in.rail; break;
+        case kSpeed: r = &in.speed_kmh; break;
+        case kSpeedMph:
+            if (!in.speed_kmh.ok()) return false;
+            value = km_to_miles(in.speed_kmh.value);
+            return true;
+        case kTorque: r = &in.torque_nm; break;
+        case kTurboCooldown: r = &in.turbo_cooldown; break;
+        case kAirFlow: r = &in.air_flow; break;
+        case kPedal: r = &in.pedal; break;
+        case kOilPressure:
+            if (!in.oil_mbar.ok()) return false;
+            value = (in.oil_mbar.value + 50) / 100;
+            return true;
+        case kOilPressurePsi:
+            if (!in.oil_mbar.ok()) return false;
+            value = mbar_to_psi(in.oil_mbar.value);
+            return true;
+        case kFuelTemp: r = &in.fuel_temp; break;
+        case kKmMi:
+            if (!in.km.ok()) return false;
+            value = km_to_miles(in.km.value);
+            return true;
         default:
             if (shown >= kTireP0 && shown <= kTireP3) r = &in.tire10[shown - kTireP0];
             else if (shown >= kTireT0 && shown <= kTireT3) r = &in.tire_temp[shown - kTireT0];
+            else if (shown >= kTireP0Psi && shown <= kTireP3Psi) {
+                const unsigned w = shown - kTireP0Psi;
+                if (in.tire_mbar[w].ok()) { value = mbar_to_psi(in.tire_mbar[w].value); return true; }
+                if (in.tire10[w].ok()) { value = mbar_to_psi(in.tire10[w].value * 100); return true; }
+                return false;
+            }
         }
         if (!r || !r->ok()) return false;
         value = r->value;
@@ -98,6 +161,16 @@ struct Board : ImageSet<plan_first, plan_first + plan_max_models - 1> {
     void value(const PlanValue& v, const Inputs& in) {
         int number = 0;
         bool ok = reading(in, v.shown, number);
+        if (v.shown == kGear && ok && number >= gear_park && number <= gear_drive) {
+            unsigned colour = 0;
+            for (unsigned i = 0; i < v.rules; ++i)
+                if (v.rule[i].at_most ? number <= v.rule[i].limit : number >= v.rule[i].limit) { colour = v.rule[i].set; break; }
+            if (v.pill) this->at(v.pill) = v.pill_image;
+            for (unsigned cell = 0; cell + 1 < v.cells; ++cell)
+                this->at(v.first_cell + cell) = v.set[colour] + nothing;
+            this->at(v.first_cell + v.cells - 1) = v.set[colour] + glyph_p + unsigned(number - gear_park);
+            return;
+        }
         unsigned magnitude = 0, needed = 0;
         if (ok) {
             magnitude = number < 0 ? unsigned(-number) : unsigned(number);
