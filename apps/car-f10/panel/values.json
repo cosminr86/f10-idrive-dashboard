@@ -112,12 +112,10 @@
   "digits": 2,
   "decimals": 1,
   "sample": "1.4",
-  "source": "engine (DDE) 4841 minus 4CF0, from the table",
+  "source": "engine (DDE) 4841 (x 0.091554 mbar) minus 4CF0 (x 0.030518 mbar), from the table",
   "ecu": "12",
   "did": "4841-4CF0",
-  "bytes": 2,
-  "mul": 9.1554e-05,
-  "add": 0
+  "bytes": 2
  },
  {
   "id": "boost_psi",
@@ -127,12 +125,10 @@
   "digits": 3,
   "decimals": 1,
   "sample": "20.3",
-  "source": "engine (DDE) 4841 minus 4CF0, converted to psi",
+  "source": "engine (DDE) 4841 (x 0.091554 mbar) minus 4CF0 (x 0.030518 mbar), converted to psi",
   "ecu": "12",
   "did": "4841-4CF0",
-  "bytes": 2,
-  "mul": 0.001328,
-  "add": 0
+  "bytes": 2
  },
  {
   "id": "intake_temp",

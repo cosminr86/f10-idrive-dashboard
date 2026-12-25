@@ -11,10 +11,10 @@ const Car = (() => {
   const activeF10 = () => rightHand() ? F10_RHD : F10_LHD;
   const W = 1344, H = 756, MEMORY = "f10-dashboard-car-v1";
   const SLOTS = [["off", "Doors shut, lights off", "needed"], ["lit", "The same, head and tail lights on", ""],
-    ["0", "Only the driver's door open (front, bottom side)", ""], ["1", "Only the passenger's door open (front, top side)", ""],
-    ["2", "Only the rear door on the driver's side (bottom)", ""], ["3", "Only the rear door on the passenger's side (top)", ""]];
+    ["0", "Only the front door on the bottom side open (left-hand drive: the driver's)", ""], ["1", "Only the front door on the top side open (right-hand drive: the driver's)", ""],
+    ["2", "Only the rear door on the bottom side open", ""], ["3", "Only the rear door on the top side open", ""]];
   const WHEELS = ["wheel FL", "wheel FR", "wheel RL", "wheel RR"];
-  const DOORS = ["door D", "door P", "door RL", "door RR"];
+  const DOORS = ["door front-bottom", "door front-top", "door rear-bottom", "door rear-top"];
   // default places, as parts of the car's outline: they fit a saloon and are moved in "adjust points"
   const AT = {tyres: [[.17, .87], [.17, .16], [.80, .88], [.80, .16]], cabin: [.53, .47],
     doors: [[[.30, .91], [.54, .92]], [[.30, .09], [.54, .08]], [[.545, .92], [.73, .91]], [[.545, .08], [.73, .09]]],

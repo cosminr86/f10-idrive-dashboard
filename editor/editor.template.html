@@ -969,19 +969,19 @@ function mirrorPage() {
 }
 $("driveSide").onchange = () => { if (!Car.data()) mirrorPage(); Car.repaint(); for (const it of items) place(it); save(); };
 $("seeSplit").onchange = () => { fit(); Car.repaint(); for (const it of items) place(it); showProps(); };
-const UNIT_PAIRS = [["tire_fl", "tire_fl_psi"], ["tire_fr", "tire_fr_psi"], ["tire_rl", "tire_rl_psi"], ["tire_rr", "tire_rr_psi"],
-                    ["km_regen", "km_regen_mi"], ["speed", "speed_mph"], ["boost", "boost_psi"], ["oil_pressure", "oil_pressure_psi"]];
+// metric value, UK value, how many UK units make one metric unit
+const UNIT_PAIRS = [["tire_fl", "tire_fl_psi", 14.5038], ["tire_fr", "tire_fr_psi", 14.5038], ["tire_rl", "tire_rl_psi", 14.5038],
+                    ["tire_rr", "tire_rr_psi", 14.5038], ["km_regen", "km_regen_mi", 0.621371], ["speed", "speed_mph", 0.621371],
+                    ["boost", "boost_psi", 14.5038], ["oil_pressure", "oil_pressure_psi", 14.5038]];
 function switchUnits(toUk) {
   let changed = 0;
   for (const it of items) {
     if (it.removed || it.kind !== "value") continue;
     const pair = UNIT_PAIRS.find(p => p[toUk ? 0 : 1] === it.metric);
     if (!pair) continue;
-    const next = pair[toUk ? 1 : 0], isTyre = pair[0].startsWith("tire_");
-    if (isTyre) {
-      for (const r of it.rules) r.val = toUk ? (r.val <= 5 ? Math.round(r.val * 14.5038) : r.val)
-                                             : (r.val >= 15 ? Math.round(r.val / 1.45038) / 10 : r.val);
-    }
+    const next = pair[toUk ? 1 : 0], factor = toUk ? pair[2] : 1 / pair[2];
+    const shown = 10 ** CATALOG.find(m => m.id === next).decimals;   // the colour rules: to the figures the new value shows
+    for (const r of it.rules) r.val = Math.round(r.val * factor * shown) / shown;
     if (pair[0] === "km_regen" && it.prefix === (toUk ? "KM REGEN" : "MI REGEN")) it.prefix = toUk ? "MI REGEN" : "KM REGEN";
     if (pair[0] === "boost") it.digits = toUk ? Math.max(3, it.digits) : Math.min(2, it.digits);   // 1.4 bar is 20.3 psi
     setMetric(it, next);

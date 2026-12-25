@@ -21,7 +21,8 @@ class Car : public Screen {
 public:
     // the plan is read here: the page asks for the models before the first visit
     Car() : live_(), loaded_(false), reader_(0), starts_(0), launches_(0), was_running_(false), asked_ms_(0), entered_ms_(0),
-            turbo_heat_ms_(0), turbo_last_ms_(0) {
+            turbo_heat_ms_(0), turbo_last_ms_(0),
+            turbo_seen_ms_(0), turbo_known_(false) {
         load_plan(CAR_F10_PLAN_PATH, plan_);
     }
     unsigned first() const { return plan_first; }
@@ -207,15 +208,25 @@ private:
     uint64_t asked_ms_, entered_ms_;
     int64_t turbo_heat_ms_;
     uint64_t turbo_last_ms_;
+    uint64_t turbo_seen_ms_;   // how long the engine has been watched without a gap
+    bool turbo_known_;
 
     // An estimate of how long to idle before switching off, from engine speed and torque only: nothing in the car
     // reports it, and what happens while the page is closed is not seen. The page reads the same record many times and
     // the two values have different times, so only a value newer than the last one counts. After a gap (page closed,
-    // reader restarted) the engine may have cooled all the time, but it is not assumed to have pulled all the time
+    // reader restarted) the engine may have cooled all the time, but it is not assumed to have pulled all the time.
+    // A zero right after opening would be a guess: the value stays a dash until a pull has been seen, or until the engine
+    // has been watched for as long as the longest cool-down (90 s)
     void update_turbo(uint64_t ms) {
         if (!live_.rpm.ok() || !live_.torque_nm.ok() || ms <= turbo_last_ms_) return;
         if (turbo_last_ms_) {
             uint64_t dt = ms - turbo_last_ms_;
+            if (dt > 30000) {
+                turbo_seen_ms_ = 0;
+                turbo_known_ = false;
+            } else {
+                turbo_seen_ms_ += dt;
+            }
             if (dt > 300000) dt = 300000;
             const uint64_t pull = dt > 10000 ? 10000 : dt;
             const int rpm_above = live_.rpm.value > 1000 ? live_.rpm.value - 1000 : 0;
@@ -234,7 +245,9 @@ private:
             }
         }
         turbo_last_ms_ = ms;
-        live_.turbo_cooldown.set(int((turbo_heat_ms_ + 500) / 1000), ms);
+        if (turbo_heat_ms_ > 0 || turbo_seen_ms_ >= 90000) turbo_known_ = true;
+        if (turbo_known_) live_.turbo_cooldown.set(int((turbo_heat_ms_ + 500) / 1000), ms);
+        else live_.turbo_cooldown = Reading();
     }
 
     // lateral to the right and longitudinal under acceleration are positive; CDS gives m/s^2

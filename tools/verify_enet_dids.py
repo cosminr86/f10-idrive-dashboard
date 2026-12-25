@@ -13,7 +13,8 @@ STRICT READ-ONLY SAFETY LOCK:
     dynamic identifier 0xF303 clear/define (0x2C 03 F3 03 / 0x2C 01 F3 03 ...) on DDE 0x12.
   - Never sends session changes (0x10), ECU resets (0x11), DTC clears (0x14), security
     access (0x27), writes (0x2E/0x3D) or routine controls (0x31).
-  - Wheel sensor serial IDs are redacted by default so output is safe to share.
+  - Wheel sensor serial IDs are redacted by default and the gateway's discovery reply (it holds the
+    VIN and MAC address) is never printed, so the output is safe to share.
 
 Usage:
   python tools/verify_enet_dids.py
@@ -92,9 +93,8 @@ def discover_zgw(local_ip, timeout=2.0):
     sock.settimeout(timeout)
     sock.sendto(b"\x00\x00\x00\x00\x00\x11", ("169.254.255.255", DISCOVERY_PORT))
     try:
-        data, addr = sock.recvfrom(1024)
-        ident = data[6:].decode("ascii", errors="replace").strip()
-        return addr[0], ident
+        _, addr = sock.recvfrom(1024)   # the reply holds the VIN and MAC: only the address is kept
+        return addr[0]
     except socket.timeout:
         return None
     finally:
@@ -309,7 +309,7 @@ def run_self_test():
         0x44BD: (2, 806),        # 12.3 g ash
         0x5955: (2, 4300),       # 2150 rpm
         0x4841: (2, 26214),      # 2400 mbar MAP
-        0x4CF0: (2, 10923),      # 1000 mbar ambient -> 1.40 bar / 20.3 psi boost
+        0x4CF0: (2, 32768),      # 1000 mbar ambient -> 1.40 bar / 20.3 psi boost
         0x47ED: (2, 3051),       # 32 C intake
         0x4843: (2, 14500),      # 45 C charge
         0x4748: (2, 31675),      # 1450 bar rail
@@ -394,12 +394,11 @@ def main():
         print(f"Local ENET interface IP: {local_ip}")
         if not local_ip.startswith("169.254."):
             sys.exit("That is not the ENET adapter: the cable is not connected or has no 169.254.x.x address yet.")
-        found = discover_zgw(local_ip)
-        if not found:
+        host = discover_zgw(local_ip)
+        if not host:
             sys.exit("Could not discover ZGW via UDP 6811. Check ignition is ON and ENET link-local IP is active, "
                      "or pass --host <ZGW_IP>.")
-        host, ident = found
-        print(f"Discovered ZGW at {host}: {ident.splitlines()[0] if ident else 'OK'}")
+        print(f"Discovered ZGW at {host}")
 
     print(f"Connecting read-only HSFZ TCP {host}:{HSFZ_PORT}...")
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)

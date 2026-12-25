@@ -61,7 +61,7 @@ int main() {
     fputs("# test\nsoot_g 44BE 0 2 u 15259 1000000 0\nkm_since_regen 44BF 0 4 u 1 1000 0\n"
           "exhaust_c 44EF 0 2 u 31281 1000000 -50\ndiff_mbar 44F8 0 2 u 45777 1000000 -1000\n"
           "ash_g10 44BD 0 2 u 152590 1000000 0\nrpm 5955 0 2 u 1 2 0\n"
-          "map_mbar 4841 0 2 u 91554 1000000 0\namb_mbar 4CF0 0 2 u 91554 1000000 0\n"
+          "map_mbar 4841 0 2 u 91554 1000000 0\namb_mbar 4CF0 0 2 u 30518 1000000 0\n"
           "intake_c 47ED 0 2 u 1 10 -273\ncharge_c 4843 0 2 u 1 100 -100\n"
           "rail_bar 4748 0 2 u 45777 1000000 0\nspeed_kmh 4C14 0 2 u 4578 1000000 0\n"
           "torque_nm 48A5 0 2 u 114443 1000000 -2500\nair_kgh 47DC 0 2 u 1 10 0\n"

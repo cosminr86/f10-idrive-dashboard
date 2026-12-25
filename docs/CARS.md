@@ -18,10 +18,10 @@ All of them:
 |---|---|---|---|
 | 1 | `car.png` | nothing: all doors shut, lights off | **yes** |
 | 2 | `car-lights-on.png` | head lights and tail lights on (beams and red glow may reach past the car) | no |
-| 3 | `car-door-driver.png` | only the front door on the driver's side (bottom) open | no |
-| 4 | `car-door-passenger.png` | only the front door on the passenger's side (top) open | no |
-| 5 | `car-door-rear-left.png` | only the rear door on the driver's side (bottom) open | no |
-| 6 | `car-door-rear-right.png` | only the rear door on the passenger's side (top) open | no |
+| 3 | `car-door-driver.png` | only the front door on the bottom side open (the driver's with left-hand drive) | no |
+| 4 | `car-door-passenger.png` | only the front door on the top side open (the driver's with right-hand drive) | no |
+| 5 | `car-door-rear-left.png` | only the rear door on the bottom side open | no |
+| 6 | `car-door-rear-right.png` | only the rear door on the top side open | no |
 
 Doors are hinged at the front, swing outwards (about 20 to 30 degrees) and must stay inside the picture. Bonnet and
 boot pictures are not needed: the app does not show them.

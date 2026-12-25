@@ -23,7 +23,7 @@ dash.
 |---|---|---|
 | DPF ash | `44BD` | raw x 0.015259 g |
 | Engine speed | `5955` | raw / 2 rpm |
-| Boost | `4841` - `4CF0` | (intake manifold - ambient) x 0.091554 mbar |
+| Boost | `4841` - `4CF0` | intake manifold (raw x 0.091554 mbar) - ambient (raw x 0.030518 mbar) |
 | Intake air, charge air temperature | `47ED`, `4843` | raw / 10 - 273 °C, raw / 100 - 100 °C |
 | Rail pressure | `4748` | raw x 0.045777 bar |
 | Road speed | `4C14` | raw x 0.004578 km/h |
@@ -33,7 +33,8 @@ dash.
 | Fuel temperature | `4459` | raw / 100 - 50 °C |
 
 **Turbo cool-down** is not read from the car. The page estimates it from engine speed and torque; it knows nothing of
-what happened while the page was closed. Treat it as a hint.
+what happened while the page was closed. It stays a dash until it has seen the engine pull, or has watched it for 90 s.
+Treat it as a hint.
 
 These identifiers come from `apps/car-f10/dpf-dids.cfg`, one line each: `name did first_byte bytes sign mul div add`. A DID of
 `0000` means unknown and nothing is sent for it. Do not guess identifiers. Rebuild after changing the file.

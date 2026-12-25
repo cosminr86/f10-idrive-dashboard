@@ -41,6 +41,7 @@ its pill. Saving is blocked above the limit.
 Tick **split screen (690 px)** to see and arrange the split screen. The tyre pressures and the cabin temperature are
 shown there by default; **show in split screen** adds or removes any other element.
 
-Psi, miles and the engine values other than the DPF ones need an app built from the current sources. With the ready-made
-v1.2.0 app the installer refuses such a layout and says why. Two UK layouts are in `apps/car-f10/panel/`:
-`layout.uk-520d-rhd.json` (needs a new build) and `layout.uk-520d-rhd-v1.2.json` (bar and km, for the v1.2.0 app).
+Right-hand drive, psi, miles and the engine values other than the DPF ones need an app built from the current sources.
+The ready-made v1.2.0 package cannot show them: it refuses a layout with the new engine values, and it silently leaves
+out psi and mile values and ignores right-hand drive. A UK layout is in `apps/car-f10/panel/`:
+`layout.uk-520d-rhd.json` (needs a new build).
