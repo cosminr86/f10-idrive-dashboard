@@ -47,10 +47,14 @@ def webp(image):
     return "data:image/webp;base64," + base64.b64encode(buffer.getvalue()).decode()
 
 
-def built_in_car():
+def built_in_car(rhd=False):
     """the F10 in the form the editor keeps any car in, to show its doors and lights behind the values"""
-    doors = [L.door_layer(L.DOOR_FILES[k][side], L.DOOR_AREA[side]) for k in ("front", "rear") for side in (0, 1)]
-    return {"box": list(L.BOX), "off": webp(L.SOURCE), "lit": webp(L.F10.lit), "doors": [webp(d) for d in doors]}
+    car = L.F10_RHD if rhd else L.F10
+    areas = L.DOOR_AREA_RHD if rhd else L.DOOR_AREA
+    doors = [L.door_layer(L.DOOR_FILES[k][side], areas[side], rhd=rhd) for k in ("front", "rear") for side in (0, 1)]
+    return {"box": list(car.box), "off": webp(car.source), "lit": webp(car.lit),
+            "doors": [webp(d) for d in doors], "tyres": [list(p) for p in car.tyres], "cabin": list(car.cabin),
+            "left": L.CAR_LEFT_RHD if rhd else L.CAR_LEFT}
 
 
 def pictures():
@@ -96,6 +100,8 @@ def main():
     panel = L.Panel(positions={})
     with tempfile.TemporaryDirectory() as tmp:
         panel.generate(Path(tmp) / "p.xml")
+        right = L.Panel(positions={}, texts=[], drive="rhd")
+        right.generate(Path(tmp) / "r.xml")
     full, _ = L.backdrop(L.FULL[0], L.FULL[1], L.CAR_LEFT)
     black = Image.new("RGBA", full.size, (7, 9, 12, 255))
     black.alpha_composite(full)
@@ -107,6 +113,7 @@ def main():
         assert images[name].size == (w, h), (name, images[name].size, (w, h))
         sx, sy = saved.get(name, (x, y))
         items.append({"name": name, "label": LABELS[name], "w": w, "h": h, "dx": x, "dy": y, "x": sx, "y": sy,
+                      "rx": right.slots[name][0], "ry": right.slots[name][1],
                       "img": png(images[name])})
     for item in items:
         item["cost"] = COST[item["name"]]
@@ -123,7 +130,10 @@ def main():
     ascent, descent = L.font(100).getmetrics()
     html = (HERE / "editor.template.html").read_text(encoding="utf-8")
     car = (HERE / "car.js").read_text(encoding="utf-8")
-    car = car.replace("__CARVIEW__", json.dumps({"scale": L.FULL[1], "left": L.CAR_LEFT})).replace("__F10CAR__", json.dumps(built_in_car()))
+    car = (car.replace("__CARVIEW__", json.dumps({"scale": L.FULL[1], "left": L.CAR_LEFT, "splitScale": L.SPLIT[1],
+                                                  "splitWidth": L.SPLIT[0], "tireOut": list(L.TIRE_OUT), "mirror": L.MIRROR}))
+              .replace("__F10CAR__", json.dumps(built_in_car(False)))
+              .replace("__F10CAR_RHD__", json.dumps(built_in_car(True))))
     for key, value in (("__CAR_JS__", car), ("__BACKDROP__", png(black.convert("RGB"))), ("__ITEMS__", json.dumps(items)),
                        ("__VALUES__", json.dumps(values)), ("__INITIAL__", json.dumps(initial)),
                        ("__COLORS__", json.dumps(L.TEXT_COLORS)),

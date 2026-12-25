@@ -59,10 +59,21 @@ static unsigned millibarOf(int packed) { return unsigned(packed) & 0xFFFF; }
 int main() {
     FILE* f = fopen("test-car-dids.cfg", "w");
     fputs("# test\nsoot_g 44BE 0 2 u 15259 1000000 0\nkm_since_regen 44BF 0 4 u 1 1000 0\n"
-          "exhaust_c 44EF 0 2 u 31281 1000000 -50\ndiff_mbar 44F8 0 2 u 45777 1000000 -1000\n", f);
+          "exhaust_c 44EF 0 2 u 31281 1000000 -50\ndiff_mbar 44F8 0 2 u 45777 1000000 -1000\n"
+          "ash_g10 44BD 0 2 u 152590 1000000 0\nrpm 5955 0 2 u 1 2 0\n"
+          "map_mbar 4841 0 2 u 91554 1000000 0\namb_mbar 4CF0 0 2 u 30518 1000000 0\n"
+          "intake_c 47ED 0 2 u 1 10 -273\ncharge_c 4843 0 2 u 1 100 -100\n"
+          "rail_bar 4748 0 2 u 45777 1000000 0\nspeed_kmh 4C14 0 2 u 4578 1000000 0\n"
+          "torque_nm 48A5 0 2 u 114443 1000000 -2500\nair_kgh 47DC 0 2 u 1 10 0\n"
+          "pedal_pct 4236 0 2 u 12207 1000000 0\noil_mbar 4B5E 0 2 u 1 1 0\n"
+          "fuel_c 4459 0 2 u 1 100 -50\n"
+          "gear_map 0 N\ngear_map 0x0D R\ngear_map 14 P\n", f);
     fclose(f);
     CHECK(table().mask() == 15);
-    CHECK(kCount == 10 && kAll == 1023 && kInvalid == 1024);
+    CHECK(table().has(16) && table().mapGear(0) == dpf_dids::gear_neutral &&
+          table().mapGear(13) == dpf_dids::gear_reverse && table().mapGear(14) == dpf_dids::gear_park &&
+          table().mapGear(6) == 6);
+    CHECK(kCount == 23 && kAll == 8388607u && kInvalid == 8388608u);
 
     // addresses, identifiers and number of steps
     CHECK(unit(kSoot) == 0x12 && unit(kPressure) == 0x12 && unit(kTyre0) == 0x20 && unit(kTyre3) == 0x20 &&
@@ -162,9 +173,9 @@ int main() {
         s.time_ms[kSoot] = 100000; s.value[kSoot] = 18;
         s.time_ms[kTyre0] = 99000; s.value[kTyre0] = packTyre(1, 7, 3475);
         s.time_ms[kGear] = 98500; s.value[kGear] = 6;
-        char line[256];
+        char line[640];
         const int len = s.format(line, sizeof line);
-        CHECK(len > 0 && len < 255 && line[len - 1] == '\n');
+        CHECK(len > 0 && len < 639 && line[len - 1] == '\n');
         CHECK(!strncmp(line, "C1 100000 0 18 -1 0 -1 0 -1 0 1000 ", 35));
         Record rec;
         CHECK(parseRecord(line, rec) && rec.newest == 100000);
@@ -185,16 +196,17 @@ int main() {
         for (int i = 0; i < kCount; ++i) { big.time_ms[i] = 900000000000LL - 1000LL * i; big.value[i] = -123456789; }
         big.time_ms[kKm] = 1;
         const int blen = big.format(line, sizeof line);
-        CHECK(blen > 0 && blen < 255 && line[blen - 1] == '\n');
+        CHECK(blen > 0 && blen < 639 && line[blen - 1] == '\n');
         char small[32];
         CHECK(big.format(small, sizeof small) < 0);   // buffer too small: nothing is published
     }
 
-    // the page's request: masks of up to four digits
+    // the page's request: masks up to 23 bits
     CHECK(parseWant("123456 250 1023\n", 16).mask == 1023);
+    CHECK(parseWant("123456 250 8388607\n", 19).mask == 8388607u);
     CHECK(parseWant("123456 250 15\n", 14).mask == 15);
     CHECK(parseWant("123456 250 7\n", 13).mask == 7);
-    CHECK(parseWant("123456 250 1024\n", 16).mask == unsigned(kInvalid));
+    CHECK(parseWant("123456 250 8388608\n", 19).mask == unsigned(kInvalid));
     CHECK(parseWant("123456 250 0\n", 13).mask == unsigned(kInvalid));
     CHECK(parseWant("123456 250 01\n", 14).mask == unsigned(kInvalid));
     CHECK(parseWant("123456 251 7\n", 13).mask == unsigned(kInvalid));
@@ -288,11 +300,30 @@ int main() {
         s.sent(true, now);
         CHECK(!s.check(now + kReplyMs + 1) && s.status() == kExchange);
     }
-    {   // the ten metrics take turns when all are asked for
+    {   // extra N47 DDE metrics: decoded via F303, and refusals are optional (putAside, never fatal)
+        Reading xr;
+        CHECK(did(kRpm) == 0x5955 && did(kMap) == 0x4841 && did(kAmbient) == 0x4CF0 && did(kOilPressure) == 0x4B5E);
+        CHECK(decodeReply(kRpm, 2, bytes({0x62, 0xF3, 0x03, 0x10, 0xCC}), xr) == kValue && xr.value == 2150);
+        CHECK(decodeReply(kMap, 2, bytes({0x62, 0xF3, 0x03, 0x66, 0x67}), xr) == kValue && xr.value == 2400);
+        CHECK(decodeReply(kOilPressure, 1, bytes({0x7F, 0x2C, 0x31}), xr) == kSkip && xr.nrc == 0x31);
+        Session xs;
+        long long now = 10000;
+        CHECK(xs.queue(bit(kOilPressure), now) && xs.begin(bit(kOilPressure), now));
+        xs.sent(true, now);
+        std::vector<uint8_t> ack0 = reply(0x12, bytes({0x6C, 0x03, 0xF3, 0x03}));
+        xs.receive(&ack0[0], ack0.size(), now + 10);
+        CHECK(xs.status() == kOk && xs.queued() && xs.step() == 1);
+        CHECK(xs.begin(bit(kOilPressure), now + 20));
+        xs.sent(true, now + 20);
+        std::vector<uint8_t> nrc = reply(0x12, bytes({0x7F, 0x2C, 0x31}));
+        xs.receive(&nrc[0], nrc.size(), now + 30);
+        CHECK(xs.status() == kOk && xs.event().skips == 1 && xs.event().skip_id == 0x4B5E);
+    }
+    {   // all 23 metrics take turns when all are asked for
         Session s;
         long long now = 10000;
         unsigned seen = 0;
-        for (int round = 0; round < 120 && seen != unsigned(kAll); ++round) {
+        for (int round = 0; round < 300 && seen != unsigned(kAll); ++round) {
             if (!s.queued() && !s.queue(kAll, now)) { now += 300; continue; }
             seen |= bit(s.metric());
             serve(s, kAll, now);

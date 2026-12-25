@@ -18,10 +18,10 @@ All of them:
 |---|---|---|---|
 | 1 | `car.png` | nothing: all doors shut, lights off | **yes** |
 | 2 | `car-lights-on.png` | head lights and tail lights on (beams and red glow may reach past the car) | no |
-| 3 | `car-door-driver.png` | only the front door on the driver's side (bottom) open | no |
-| 4 | `car-door-passenger.png` | only the front door on the passenger's side (top) open | no |
-| 5 | `car-door-rear-left.png` | only the rear door on the driver's side (bottom) open | no |
-| 6 | `car-door-rear-right.png` | only the rear door on the passenger's side (top) open | no |
+| 3 | `car-door-driver.png` | only the front door on the bottom side open (the driver's with left-hand drive) | no |
+| 4 | `car-door-passenger.png` | only the front door on the top side open (the driver's with right-hand drive) | no |
+| 5 | `car-door-rear-left.png` | only the rear door on the bottom side open | no |
+| 6 | `car-door-rear-right.png` | only the rear door on the top side open | no |
 
 Doors are hinged at the front, swing outwards (about 20 to 30 degrees) and must stay inside the picture. Bonnet and
 boot pictures are not needed: the app does not show them.
@@ -72,6 +72,6 @@ Use pictures you are allowed to use.
 
 ## Limits
 
-- Left-hand drive is assumed: the "driver's door" the car reports is drawn at the bottom.
+- The "driver's door" the car reports is drawn at the bottom, or at the top when **Right-hand drive** is chosen.
 - The other car changes the picture only. Which values can be read depends on the car's modules, not on the picture
   (see [DIDS.md](DIDS.md) and [TYRE-SENSORS.md](TYRE-SENSORS.md)); the app was tried on one F10 only.

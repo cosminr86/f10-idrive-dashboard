@@ -37,6 +37,10 @@ head unit itself and appears under **Vehicle information > Dashboard**.
 | Gear | gearbox control unit (EGS), read only | which number means which gear is not verified |
 | Tyre pressure and temperature, per wheel | tyre pressure module (RDC), read only | read with Tool32; reading through the head unit not verified; 1 bar is subtracted assuming absolute pressure |
 
+More engine values (boost, engine speed, torque, rail and oil pressure, speed and others), psi and miles can be placed
+with the editor. They need an app built from the current sources, and none has been read on a car yet
+([docs/DIDS.md](docs/DIDS.md)).
+
 The layout-driven version in this repository has been tested on a PC and in an emulator. It has **not yet been driven in
 a car**. Reports from other cars are welcome.
 
@@ -47,7 +51,7 @@ Behaviour:
 - The gear is read every second and goes before everything else; gearbox oil and DPF pressure every 3 s, exhaust
   temperature every 5 s, soot mass every 30 s, distance since regeneration every 60 s, tyres every 5 minutes (until a
   wheel has given its first value it is asked again after at most 30 s).
-- In split screen only the car, the tyre pressures and the cabin temperature are shown.
+- In split screen the car, the tyre pressures and the cabin temperature are shown, plus what you add in the editor.
 
 **Another car?** [How to read the tyre pressure sensor IDs](docs/TYRE-SENSORS.md) from different tyre and brake
 control units, and [`extra-ids.cfg`](apps/car-f10/extra-ids.cfg), a list of extra identifiers read when the app is

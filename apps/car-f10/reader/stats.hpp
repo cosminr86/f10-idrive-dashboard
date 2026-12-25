@@ -10,7 +10,10 @@
 namespace sport {
 
 inline const char* metricName(unsigned metric) {
-    static const char* const names[] = {"soot", "km", "exhaust", "pressure", "tyre0", "tyre1", "tyre2", "tyre3", "gearbox", "gear"};
+    static const char* const names[] = {
+        "soot", "km", "exhaust", "pressure", "tyre0", "tyre1", "tyre2", "tyre3", "gearbox", "gear",
+        "ash", "rpm", "map", "ambient", "intake", "charge", "rail", "speed", "torque", "air", "pedal", "oilp", "fuel"
+    };
     return metric < unsigned(kCount) ? names[metric] : "?";
 }
 

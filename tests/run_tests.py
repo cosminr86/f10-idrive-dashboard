@@ -37,5 +37,9 @@ for name in ("test_installer", "test_layouts"):
     print(f"== {name}", flush=True)
     if subprocess.run([sys.executable, "-B", str(TESTS / (name + ".py"))]).returncode:
         failed.append(name)
+print("== verify_enet_dids", flush=True)
+if subprocess.run([sys.executable, "-B", str(ROOT / "tools/verify_enet_dids.py"), "--self-test"],
+                  stdout=subprocess.DEVNULL).returncode:
+    failed.append("verify_enet_dids")
 print("\nFAILED: " + ", ".join(failed) if failed else "\nall tests passed")
 sys.exit(bool(failed))

@@ -30,6 +30,21 @@
   "add": 0
  },
  {
+  "id": "km_regen_mi",
+  "label": "Distance since last regeneration (miles)",
+  "prefix": "since last regen:",
+  "unit": "mi",
+  "digits": 4,
+  "decimals": 0,
+  "sample": "76",
+  "source": "engine (DDE) 44BF, converted to miles",
+  "ecu": "12",
+  "did": "44BF",
+  "bytes": 4,
+  "mul": 0.000621371,
+  "add": 0
+ },
+ {
   "id": "soot",
   "label": "DPF soot",
   "prefix": "Soot:",
@@ -97,12 +112,23 @@
   "digits": 2,
   "decimals": 1,
   "sample": "1.4",
-  "source": "engine (DDE) 4841 minus 4CF0, from the table",
+  "source": "engine (DDE) 4841 (x 0.091554 mbar) minus 4CF0 (x 0.030518 mbar), from the table",
   "ecu": "12",
   "did": "4841-4CF0",
-  "bytes": 2,
-  "mul": 9.1554e-05,
-  "add": 0
+  "bytes": 2
+ },
+ {
+  "id": "boost_psi",
+  "label": "Boost pressure (psi, relative)",
+  "prefix": "Boost:",
+  "unit": "psi",
+  "digits": 3,
+  "decimals": 1,
+  "sample": "20.3",
+  "source": "engine (DDE) 4841 (x 0.091554 mbar) minus 4CF0 (x 0.030518 mbar), converted to psi",
+  "ecu": "12",
+  "did": "4841-4CF0",
+  "bytes": 2
  },
  {
   "id": "intake_temp",
@@ -162,6 +188,21 @@
   "did": "4C14",
   "bytes": 2,
   "mul": 0.004578,
+  "add": 0
+ },
+ {
+  "id": "speed_mph",
+  "label": "Road speed (mph, from the engine)",
+  "prefix": "Speed:",
+  "unit": "mph",
+  "digits": 3,
+  "decimals": 0,
+  "sample": "54",
+  "source": "engine (DDE) 4C14, converted to mph",
+  "ecu": "12",
+  "did": "4C14",
+  "bytes": 2,
+  "mul": 0.002845,
   "add": 0
  },
  {
@@ -238,6 +279,21 @@
   "did": "4B5E",
   "bytes": 2,
   "mul": 0.001,
+  "add": 0
+ },
+ {
+  "id": "oil_pressure_psi",
+  "label": "Engine oil pressure (psi)",
+  "prefix": "Oil pressure:",
+  "unit": "psi",
+  "digits": 2,
+  "decimals": 0,
+  "sample": "46",
+  "source": "engine (DDE) 4B5E, converted to psi, to be tried",
+  "ecu": "12",
+  "did": "4B5E",
+  "bytes": 2,
+  "mul": 0.014504,
   "add": 0
  },
  {
@@ -355,6 +411,58 @@
   "decimals": 1,
   "sample": "2.4",
   "source": "wheel sensor (RDC), read on the car",
+  "ecu": "20",
+  "did": "DCD5-DCD8",
+  "note": "one block per wheel; the wheel position is in the answer"
+ },
+ {
+  "id": "tire_fl_psi",
+  "label": "Tyre pressure front left (psi)",
+  "prefix": "Tyre FL:",
+  "unit": "psi",
+  "digits": 2,
+  "decimals": 0,
+  "sample": "35",
+  "source": "wheel sensor (RDC), converted to psi",
+  "ecu": "20",
+  "did": "DCD5-DCD8",
+  "note": "one block per wheel; the wheel position is in the answer"
+ },
+ {
+  "id": "tire_fr_psi",
+  "label": "Tyre pressure front right (psi)",
+  "prefix": "Tyre FR:",
+  "unit": "psi",
+  "digits": 2,
+  "decimals": 0,
+  "sample": "35",
+  "source": "wheel sensor (RDC), converted to psi",
+  "ecu": "20",
+  "did": "DCD5-DCD8",
+  "note": "one block per wheel; the wheel position is in the answer"
+ },
+ {
+  "id": "tire_rl_psi",
+  "label": "Tyre pressure rear left (psi)",
+  "prefix": "Tyre RL:",
+  "unit": "psi",
+  "digits": 2,
+  "decimals": 0,
+  "sample": "35",
+  "source": "wheel sensor (RDC), converted to psi",
+  "ecu": "20",
+  "did": "DCD5-DCD8",
+  "note": "one block per wheel; the wheel position is in the answer"
+ },
+ {
+  "id": "tire_rr_psi",
+  "label": "Tyre pressure rear right (psi)",
+  "prefix": "Tyre RR:",
+  "unit": "psi",
+  "digits": 2,
+  "decimals": 0,
+  "sample": "35",
+  "source": "wheel sensor (RDC), converted to psi",
   "ecu": "20",
   "did": "DCD5-DCD8",
   "note": "one block per wheel; the wheel position is in the answer"

@@ -61,6 +61,11 @@ def box_of(value):
     return x0, y0, x1, y1
 
 
+def drive_side(data):
+    """'rhd' when right-hand drive was chosen in the editor, otherwise 'lhd'"""
+    return "rhd" if isinstance(data, dict) and data.get("drive_side") == "rhd" else "lhd"
+
+
 def custom(data):
     """the car of a saved layout, or None when the layout does not name one"""
     spec = data.get("car") if isinstance(data, dict) else None
@@ -86,9 +91,11 @@ def custom(data):
     top, bottom = max(0, y0 - 40), min(FRAME[1], y1 + 40)
     front = (0, top, x0 + round((x1 - x0) * 0.15), bottom)
     rear = (x1 - round((x1 - x0) * 0.13), top, FRAME[0], bottom)
+    rhd = drive_side(data) == "rhd" and spec.get("drive_side") != "rhd"
 
     def door_layers(side):
-        pair = [layers[side], layers[2 + side]]
+        slot = 1 - side if rhd else side
+        pair = [layers[slot], layers[2 + slot]]
         boxes = [b for b in (p.getchannel("A").getbbox() for p in pair) if b]
         if boxes:
             area = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))

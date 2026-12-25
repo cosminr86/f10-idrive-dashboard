@@ -20,7 +20,9 @@ namespace sport_page {
 class Car : public Screen {
 public:
     // the plan is read here: the page asks for the models before the first visit
-    Car() : live_(), loaded_(false), reader_(0), starts_(0), launches_(0), was_running_(false), asked_ms_(0), entered_ms_(0) {
+    Car() : live_(), loaded_(false), reader_(0), starts_(0), launches_(0), was_running_(false), asked_ms_(0), entered_ms_(0),
+            turbo_heat_ms_(0), turbo_last_ms_(0),
+            turbo_seen_ms_(0), turbo_known_(false) {
         load_plan(CAR_F10_PLAN_PATH, plan_);
     }
     unsigned first() const { return plan_first; }
@@ -113,7 +115,18 @@ public:
 
     // the tyre pressure of one wheel, as gauge pressure in tenths of a bar
     void tire(unsigned wheel, int tenths, uint64_t ms) {
-        if (wheel < 4 && ms && tenths >= 0 && tenths <= 99) live_.tire10[wheel].set(tenths, ms);
+        if (wheel < 4 && ms && tenths >= 0 && tenths <= 99) {
+            live_.tire10[wheel].set(tenths, ms);
+            live_.tire_mbar[wheel].set(tenths * 100, ms);
+        }
+    }
+
+    // the tyre pressure of one wheel in gauge millibars (for exact bar and psi rounding)
+    void tire_millibar(unsigned wheel, int gauge_mbar, uint64_t ms) {
+        if (wheel < 4 && ms && gauge_mbar >= 0 && gauge_mbar <= 9900) {
+            live_.tire10[wheel].set((gauge_mbar + 50) / 100, ms);
+            live_.tire_mbar[wheel].set(gauge_mbar, ms);
+        }
     }
 
     // the temperature of one wheel in degrees C
@@ -131,9 +144,51 @@ public:
         if (ms && celsius >= -40 && celsius <= 215) live_.gearbox.set(celsius, ms);
     }
 
-    // the gear the gearbox reports, 0 to 99 (the page shows 0 to 9)
+    // the gear the gearbox reports (0..255 raw, mapped through dpf-dids.cfg gear_map, or 100..103 for P/R/N/D)
     void gear(int value, uint64_t ms) {
-        if (ms && value >= 0 && value <= 99) live_.gear.set(value, ms);
+        if (!ms || value < 0 || value > 255) return;
+        const int mapped = table_.mapGear(value);
+        if ((mapped >= 0 && mapped <= 99) || (mapped >= Board::gear_park && mapped <= Board::gear_drive))
+            live_.gear.set(mapped, ms);
+    }
+
+    void gear_symbol(char symbol, uint64_t ms) {
+        if (!ms) return;
+        int code = -1;
+        if (symbol == 'P' || symbol == 'p') code = Board::gear_park;
+        else if (symbol == 'R' || symbol == 'r') code = Board::gear_reverse;
+        else if (symbol == 'N' || symbol == 'n') code = Board::gear_neutral;
+        else if (symbol == 'D' || symbol == 'd') code = Board::gear_drive;
+        if (code >= 0) live_.gear.set(code, ms);
+    }
+
+    void rpm(int value, uint64_t ms) {
+        if (ms && value >= 0 && value <= 9000) {
+            live_.rpm.set(value, ms);
+            update_turbo(ms);
+        }
+    }
+
+    void torque(int nm, uint64_t ms) {
+        if (ms && nm >= -500 && nm <= 2000) {
+            live_.torque_nm.set(nm, ms);
+            update_turbo(ms);
+        }
+    }
+
+    void boost_mbar(int map_val, int amb_val, uint64_t ms) {
+        if (ms && map_val >= 0 && map_val <= 9999 && amb_val >= 300 && amb_val <= 2000) {
+            live_.map_mbar.set(map_val, ms);
+            live_.amb_mbar.set(amb_val, ms);
+        }
+    }
+
+    void speed(int kmh, uint64_t ms) {
+        if (ms && kmh >= 0 && kmh <= 400) live_.speed_kmh.set(kmh, ms);
+    }
+
+    void oil_pressure_mbar(int mbar, uint64_t ms) {
+        if (ms && mbar >= 0 && mbar <= 20000) live_.oil_mbar.set(mbar, ms);
     }
 
     void select(const SportData&, unsigned* ids) { Board(plan_).draw(live_, ids); }
@@ -151,6 +206,49 @@ private:
     unsigned starts_, launches_;   // starts since the last good run, and all the starts of this visit
     bool was_running_;
     uint64_t asked_ms_, entered_ms_;
+    int64_t turbo_heat_ms_;
+    uint64_t turbo_last_ms_;
+    uint64_t turbo_seen_ms_;   // how long the engine has been watched without a gap
+    bool turbo_known_;
+
+    // An estimate of how long to idle before switching off, from engine speed and torque only: nothing in the car
+    // reports it, and what happens while the page is closed is not seen. The page reads the same record many times and
+    // the two values have different times, so only a value newer than the last one counts. After a gap (page closed,
+    // reader restarted) the engine may have cooled all the time, but it is not assumed to have pulled all the time.
+    // A zero right after opening would be a guess: the value stays a dash until a pull has been seen, or until the engine
+    // has been watched for as long as the longest cool-down (90 s)
+    void update_turbo(uint64_t ms) {
+        if (!live_.rpm.ok() || !live_.torque_nm.ok() || ms <= turbo_last_ms_) return;
+        if (turbo_last_ms_) {
+            uint64_t dt = ms - turbo_last_ms_;
+            if (dt > 30000) {
+                turbo_seen_ms_ = 0;
+                turbo_known_ = false;
+            } else {
+                turbo_seen_ms_ += dt;
+            }
+            if (dt > 300000) dt = 300000;
+            const uint64_t pull = dt > 10000 ? 10000 : dt;
+            const int rpm_above = live_.rpm.value > 1000 ? live_.rpm.value - 1000 : 0;
+            const int torque_pos = live_.torque_nm.value > 0 ? live_.torque_nm.value : 0;
+            int64_t load_pm = (int64_t(rpm_above) * int64_t(torque_pos)) / 1200;
+            if (load_pm > 1000) load_pm = 1000;
+            if (load_pm >= 350) {
+                turbo_heat_ms_ += (int64_t(pull) * (load_pm - 350) * 3) / 1000;
+                if (turbo_heat_ms_ > 90000) turbo_heat_ms_ = 90000;
+            } else if (load_pm < 150) {
+                turbo_heat_ms_ -= int64_t(dt);
+                if (turbo_heat_ms_ < 0) turbo_heat_ms_ = 0;
+            } else {
+                turbo_heat_ms_ -= (int64_t(dt) * 3) / 10;
+                if (turbo_heat_ms_ < 0) turbo_heat_ms_ = 0;
+            }
+        }
+        turbo_last_ms_ = ms;
+        if (turbo_heat_ms_ > 0 || turbo_seen_ms_ >= 90000) turbo_known_ = true;
+        if (turbo_known_) live_.turbo_cooldown.set(int((turbo_heat_ms_ + 500) / 1000), ms);
+        else live_.turbo_cooldown = Reading();
+    }
 
     // lateral to the right and longitudinal under acceleration are positive; CDS gives m/s^2
     void axis(unsigned i, const char* text, uint64_t ms) {
@@ -181,7 +279,11 @@ private:
             page_runtime::log(files.page_log, message);
         }
         was_running_ = running;
-        char line[40];
+        if (!mask) {
+            unlink(files.want);
+            return;
+        }
+        char line[48];
         const int size = snprintf(line, sizeof line, "%llu 250 %u\n", (unsigned long long)now_ms, mask);
         if (!publish(files.want, files.want_tmp, line, size)) {
             unlink(files.want);
@@ -198,16 +300,51 @@ private:
         page_runtime::log(files.page_log, message);
     }
 
-    // what the reader is asked for: the DPF values from the identifier table (soot, km since the regeneration, exhaust, pressure),
-    // the four wheels, the gearbox oil and the gear
+    // what the reader is asked for: only the metrics actually placed on the active layout (plan.cfg), filtered by configured DDE DIDs
     unsigned wanted() const {
-        unsigned mask = table_.mask();
-        for (unsigned m = sport::kTyre0; m <= sport::kGear; ++m) mask |= 1u << m;
+        if (!plan_.models) return 0;
+        unsigned need = 0;
+        if (plan_.dpf_pill) need |= (1u << sport::kSoot) | (1u << sport::kExhaust);
+        for (unsigned i = 0; i < plan_.count; ++i) {
+            switch (plan_.values[i].shown) {
+            case kGearbox: need |= 1u << sport::kGearboxOil; break;
+            case kGear: need |= 1u << sport::kGear; break;
+            case kSoot: need |= 1u << sport::kSoot; break;
+            case kKm: case kKmMi: need |= 1u << sport::kKm; break;
+            case kExhaust: need |= 1u << sport::kExhaust; break;
+            case kPressure: need |= 1u << sport::kPressure; break;
+            case kAsh: need |= 1u << sport::kAsh; break;
+            case kRpm: need |= 1u << sport::kRpm; break;
+            case kBoost: case kBoostPsi: need |= (1u << sport::kMap) | (1u << sport::kAmbient); break;
+            case kIntakeTemp: need |= 1u << sport::kIntakeTemp; break;
+            case kChargeTemp: need |= 1u << sport::kChargeTemp; break;
+            case kRail: need |= 1u << sport::kRail; break;
+            case kSpeed: case kSpeedMph: need |= 1u << sport::kSpeed; break;
+            case kTorque: need |= 1u << sport::kTorque; break;
+            case kTurboCooldown: need |= (1u << sport::kRpm) | (1u << sport::kTorque); break;
+            case kAirFlow: need |= 1u << sport::kAirFlow; break;
+            case kPedal: need |= 1u << sport::kPedal; break;
+            case kOilPressure: case kOilPressurePsi: need |= 1u << sport::kOilPressure; break;
+            case kFuelTemp: need |= 1u << sport::kFuelTemp; break;
+            default:
+                if ((plan_.values[i].shown >= kTireP0 && plan_.values[i].shown <= kTireT3) ||
+                    (plan_.values[i].shown >= kTireP0Psi && plan_.values[i].shown <= kTireP3Psi)) {
+                    need |= (1u << sport::kTyre0) | (1u << sport::kTyre1) | (1u << sport::kTyre2) | (1u << sport::kTyre3);
+                }
+                break;
+            }
+        }
+        unsigned mask = 0;
+        for (unsigned m = 0; m < unsigned(sport::kCount); ++m) {
+            if (!(need & (1u << m))) continue;
+            const int slot = sport::ddeSlot(sport::Metric(m));
+            if (slot < 0 || table_.has(slot)) mask |= 1u << m;
+        }
         return mask;
     }
 
     // the record is longer than the DPF one: the page reads it whole
-    static bool readLine(char (&line)[256]) {
+    static bool readLine(char (&line)[640]) {
         const int fd = open_record(files.did);
         if (fd < 0) return false;
         const ssize_t count = read(fd, line, sizeof line);
@@ -224,19 +361,32 @@ private:
         case sport::kPressure: live_.pressure.set(value, ms); break;
         case sport::kKm: km(value, ms); break;
         case sport::kTyre0: case sport::kTyre1: case sport::kTyre2: case sport::kTyre3: {
-            const int gauge = int(sport::tyreMillibar(value)) - atmosphere_mbar;   // tenths of a bar, rounded
-            tire(sport::tyrePosition(value), gauge < 0 ? -1 : (gauge + 50) / 100, ms);
+            const int gauge = int(sport::tyreMillibar(value)) - atmosphere_mbar;
+            if (gauge >= 0) tire_millibar(sport::tyrePosition(value), gauge, ms);
             tire_temperature(sport::tyrePosition(value), sport::tyreCelsius(value), ms);
             break;
         }
         case sport::kGearboxOil: gearbox(value, ms); break;
         case sport::kGear: gear(value, ms); break;
+        case sport::kAsh: if (value >= 0 && value <= 99999) live_.ash10.set(value, ms); break;
+        case sport::kRpm: rpm(value, ms); break;
+        case sport::kMap: if (value >= 0 && value <= 9999) live_.map_mbar.set(value, ms); break;
+        case sport::kAmbient: if (value >= 300 && value <= 2000) live_.amb_mbar.set(value, ms); break;
+        case sport::kIntakeTemp: if (value >= -60 && value <= 250) live_.intake_temp.set(value, ms); break;
+        case sport::kChargeTemp: if (value >= -60 && value <= 250) live_.charge_temp.set(value, ms); break;
+        case sport::kRail: if (value >= 0 && value <= 5000) live_.rail.set(value, ms); break;
+        case sport::kSpeed: speed(value, ms); break;
+        case sport::kTorque: torque(value, ms); break;
+        case sport::kAirFlow: if (value >= 0 && value <= 9999) live_.air_flow.set(value, ms); break;
+        case sport::kPedal: if (value >= 0 && value <= 100) live_.pedal.set(value, ms); break;
+        case sport::kOilPressure: oil_pressure_mbar(value, ms); break;
+        case sport::kFuelTemp: if (value >= -60 && value <= 200) live_.fuel_temp.set(value, ms); break;
         default: break;
         }
     }
 
     void collect(uint64_t now_ms) {
-        char line[256];
+        char line[640];
         sport::Record record;
         if (readLine(line) && sport::parseRecord(line, record) && record.newest) {
             for (unsigned i = 0; i < unsigned(sport::kCount); ++i) {

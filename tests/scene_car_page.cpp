@@ -30,7 +30,18 @@ int main(int argc, char** argv) {
     car.gearbox(48, 2000);
     car.gear(6, 2000);
     car.km(123, 2000);
-    if (argc > 1) car.deliver(5, "{\"doors\":{\"driver\":1,\"passenger\":0,\"driverRear\":0,\"passengerRear\":1}}", 2000);
+    car.boost_mbar(2400, 1000, 2000);
+    car.speed(112, 2000);
+    car.oil_pressure_mbar(3200, 2000);
+    car.rpm(3500, 2000);
+    car.torque(390, 2000);
+    for (unsigned at = 4000; at <= 22000; at += 2000) car.rpm(3500, at);
+    if (argc > 1 && !strcmp(argv[1], "park")) {
+        car.gear_symbol('P', 22100);
+        car.deliver(5, "{\"doors\":{\"driver\":1,\"passenger\":0,\"driverRear\":0,\"passengerRear\":0}}", 22100);
+    } else if (argc > 1) {
+        car.deliver(5, "{\"doors\":{\"driver\":1,\"passenger\":0,\"driverRear\":0,\"passengerRear\":1}}", 2000);
+    }
     car.select(none, ids);
     for (unsigned i = 0; i < car.count(); ++i) printf("%u=%u,", 200 + i, ids[i]);
     return 0;

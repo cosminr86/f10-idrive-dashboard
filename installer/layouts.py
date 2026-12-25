@@ -16,8 +16,10 @@ EDITOR = ROOT / "editor/editor.py"
 EDITOR_PAGE = ROOT / "editor/EDITOR.html"
 MAKE = ROOT / "apps/car-f10/make_layout.py"
 # what the editor's Save writes; a file with none of these is something else
-KEYS = {"values", "texts", "removed", "order", "app_name", "car", "ring", "dpf", "tire0", "tire1", "tire2", "tire3", "cabin",
+KEYS = {"values", "texts", "removed", "order", "app_name", "drive_side", "car", "ring", "dpf", "tire0", "tire1", "tire2", "tire3", "cabin",
         "water", "oil", "gearbox", "gear", "battery", "exhaust"}
+
+FIRST_APP_VALUES = 18   # the values v1.0 to v1.2 can show (page/plan_types.hpp, up to kTireT3)
 
 
 class LayoutError(Exception):
@@ -50,6 +52,18 @@ def read(source):
     return text
 
 
+def supported(plan, payload):
+    """LayoutError when the plan shows values the built app does not know: its page would refuse the whole plan. An app
+    built before v1.3 knows the first 18; the identifier table that was built with it tells the two apart"""
+    table = payload / "dpf-dids.cfg"
+    if not table.is_file() or any(line.startswith("rpm ") for line in table.read_text(encoding="utf-8").splitlines()):
+        return
+    shown = [int(line.split()[1]) for line in plan.read_text(encoding="ascii").splitlines() if line.startswith("value ")]
+    if any(number >= FIRST_APP_VALUES for number in shown):
+        raise LayoutError("This layout has values the built app cannot show yet (psi, miles, boost, engine speed and other "
+                          "engine values). Take them out, or build the app from the current sources (docs/BUILD.md).")
+
+
 def apply(source, payload):
     """puts the layout into the built app in the folder payload; on any problem nothing changes"""
     payload = Path(payload)
@@ -61,6 +75,7 @@ def apply(source, payload):
         try:
             CURRENT.write_bytes(text.encode("utf-8"))
             report = run(MAKE, "--out", tmp)
+            supported(Path(tmp) / "plan.cfg", payload)
         except BaseException:
             if before is None:
                 CURRENT.unlink(missing_ok=True)

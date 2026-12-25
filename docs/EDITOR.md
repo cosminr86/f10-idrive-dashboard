@@ -29,9 +29,19 @@ What you can change:
 - **App name** in the iDrive menu (up to 24 characters).
 - Named layouts kept in the browser, undo/redo, copy/paste, order and lock.
 
+- **Right-hand drive**: mirrors the F10 left to right. The driver sits on the right and the nose points to the right,
+  because the drawing shows the near side of the car: turned over, it would hang upside down. The elements move with it.
+- **UK units**: switches the tyres, boost, oil pressure, distance and speed on the page between bar/km and psi/miles.
+
 - **Another car** in the background, with its open doors and lights: [CARS.md](CARS.md).
 
 The counter shows the images the page uses. iDrive draws only 60 per page: a value costs one per digit, plus one for
 its pill. Saving is blocked above the limit.
 
-Positions are saved for the full screen (1024 x 374). The split screen is arranged automatically.
+Tick **split screen (690 px)** to see and arrange the split screen. The tyre pressures and the cabin temperature are
+shown there by default; **show in split screen** adds or removes any other element.
+
+Right-hand drive, psi, miles and the engine values other than the DPF ones need an app built from the current sources.
+The ready-made v1.2.0 package cannot show them: it refuses a layout with the new engine values, and it silently leaves
+out psi and mile values and ignores right-hand drive. A UK layout is in `apps/car-f10/panel/`:
+`layout.uk-520d-rhd.json` (needs a new build).
