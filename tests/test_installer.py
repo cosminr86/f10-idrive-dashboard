@@ -255,6 +255,77 @@ ok(code == 0 and "Installed and active" in out, "status: installed")
 code, out = act("status")
 ok("97.6 ready" in out and "reader started" in out, "status shows both logs")
 
+print("restart")
+hu = m.headunit_restart
+car_net = {"answers": ["127.0.0.1"], "reply": b"\x51\x01", "requests": []}
+udp = {}
+for address in ("127.0.0.1", "127.0.0.2"):
+    udp[address] = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    udp[address].bind((address, hu.IDENT_PORT if address != "127.0.0.1" else 0))
+    hu.IDENT_PORT = udp[address].getsockname()[1]
+tcp = socket.socket()
+tcp.bind(("127.0.0.1", 0))
+tcp.listen(5)
+hu.BROADCAST, hu.HSFZ_PORT = "127.0.0.1", tcp.getsockname()[1]
+
+
+def discovery():
+    while True:
+        _, client = udp["127.0.0.1"].recvfrom(100)
+        for address in car_net["answers"]:
+            udp[address].sendto(b"\0\0\0\x32\0\x04DIAGADR10BMWMAC000000000000BMWVINSECRETVIN12345678", client)
+
+
+def diagnostics():
+    while True:
+        conn, _ = tcp.accept()
+        with conn, contextlib.suppress(OSError):
+            request = conn.recv(100)
+            car_net["requests"].append(request)
+            conn.sendall(hu.frame(0x0002, request[6:]))
+            conn.sendall(hu.frame(0x0001, bytes((0x63, 0xF4)) + car_net["reply"]))
+            conn.recv(100)
+
+
+for target in (discovery, diagnostics):
+    threading.Thread(target=target, daemon=True).start()
+
+
+def fresh_start():
+    """as after the first start of a new install, before the app has proven itself"""
+    (home / "attempt").write_text("1\n")
+    (ram / "car-f10-page.log").write_text("4.100 load: attempt recorded\n")
+
+
+fresh_start()
+(home / "active").write_text("1\n")
+code, out = act("restart")
+ok(code == 0 and "is restarting" in out, "restart: accepted")
+ok(car_net["requests"] == [bytes.fromhex("000000040001f4631101")], "one request: hard reset of the head unit, nothing else")
+ok(not (home / "attempt").exists() and not (home / "active").exists(), "a start not yet proven is not held against the app")
+ok("SECRETVIN" not in out, "the VIN in the gateway's answer is not shown")
+fresh_start()
+car_net["reply"] = b"\x7f\x11\x22"
+code, out = act("restart")
+ok(code == 1 and "refused" in out and "Nothing was restarted" in out, "a refused reset says so")
+ok((home / "attempt").read_bytes() == b"1\n", "and the guard's mark is put back")
+car_net["reply"], car_net["requests"] = b"\x51\x01", []
+code, out = act("restart", answer="no")
+ok(code == 1 and "Cancelled" in out and not car_net["requests"] and (home / "attempt").exists(), "without YES: nothing is sent")
+car_net["answers"] = []
+code, out = act("restart")
+ok(code == 1 and "did not answer" in out and not car_net["requests"] and (home / "attempt").exists(),
+   "no gateway: nothing is sent")
+car_net["answers"] = ["127.0.0.1", "127.0.0.2"]
+code, out = act("restart")
+ok(code == 1 and "More than one car" in out and not car_net["requests"], "two cars on the network: nothing is sent")
+car_net["answers"] = ["127.0.0.1"]
+(home / "disabled").write_text("1\n")
+code, out = act("restart")
+ok(code == 0 and (home / "attempt").exists() and (home / "disabled").exists(), "an app already disabled stays as it is")
+for name in ("attempt", "disabled"):
+    (home / name).unlink()
+
 print("backup")
 code, out = act("backup")
 ok(code == 0 and len(list(m.BACKUPS.glob("*/Plugins/OtherPlugin/OtherPlugin.manifest"))) == 1, "backup holds the plugins")

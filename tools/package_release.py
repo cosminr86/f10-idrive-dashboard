@@ -25,7 +25,8 @@ NAME = "F10-Dashboard"
 # paramiko and what it needs, and Pillow for the layout
 PACKAGES = ("paramiko", "cryptography", "bcrypt", "pynacl", "cffi", "pycparser", "pillow")
 # what the installer and the editor need of this repository; app/ keeps the same folders
-APP = ("installer/launcher.pyw", "installer/dashboard.py", "installer/layouts.py", "installer/tested-libs.txt",
+APP = ("installer/launcher.pyw", "installer/dashboard.py", "installer/layouts.py", "installer/headunit_restart.py",
+       "installer/tested-libs.txt",
        "editor/editor.py", "editor/editor.template.html", "editor/car.js",
        "apps/car-f10/make_layout.py", "apps/car-f10/page/models.hpp", "apps/car-f10/page/template.xml",
        "apps/car-f10/panel/*.py", "apps/car-f10/panel/*.json", "apps/car-f10/panel/*.png",
@@ -43,6 +44,7 @@ READ_ME = """F10 iDrive Dashboard {version} - read this first
 
 Unofficial hobby project. Installing it modifies your head unit and can leave it unusable: you do it at your own risk.
 It was tried on ONE car: a 2014 BMW F10 520d (N47, ZF 8-speed automatic). Not for NBT Evo, CIC or later iDrive.
+Right-hand drive, psi/miles and the engine values added in v1.3.0 have not been tried in any car.
 Free for noncommercial use only.
 
 You need
@@ -56,7 +58,8 @@ Steps
   2. Double-click "Start Dashboard Installer". Windows may warn that the file comes from the internet and is unsigned.
   3. Type the root password, press "1. Check the car". It only reads. Do not install if it reports a problem.
   4. Tick the risk box, press "2. Install". It checks, saves a backup into the folder "backups", then asks you.
-  5. Restart iDrive: hold the volume button about 30 seconds until the screen goes dark. Never use "shutdown".
+  5. Restart iDrive: press "Restart iDrive" (car standing still), or hold the volume button about 30 seconds until the
+     screen goes dark. Never use "shutdown".
   6. Leave it on for at least 5 minutes without restarting, or the app switches itself off.
   7. Press OK on "Checking new apps for stability", then open Vehicle information > Dashboard.
   8. CHECK THE REVERSE CAMERA AND THE PARKING SENSORS before you drive off.

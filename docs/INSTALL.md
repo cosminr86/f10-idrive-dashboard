@@ -51,11 +51,26 @@ The head unit is expected at `169.254.199.99`, SSH port 22 or 31. Use `--ip`, `-
 
 ## After installing
 
-1. Restart iDrive: hold the volume button for about 30 seconds until the screen goes dark. **Never use `shutdown`.**
+1. Restart iDrive ([below](#restart-idrive)). **Never use `shutdown`.**
 2. Leave it on for at least **5 minutes**. If it is restarted during that time the app disables itself.
 3. iDrive shows "Checking new apps for stability"; press OK.
 4. Open **Vehicle information > Dashboard** (or the name you set in the editor).
 5. **Check the reverse camera and the parking sensors (PDC) before you drive off.**
+
+## Restart iDrive
+
+With the car standing still, press **Restart iDrive** in the installer window, or run:
+
+```powershell
+python installer\dashboard.py restart
+```
+
+It sends a diagnostic reset (UDS `11 01`) to the head unit through the car's gateway, after you confirm. The screen, the
+sound, the camera and the parking display are gone for about a minute. If it says nothing was restarted, or without a
+laptop: hold the volume button for about 30 seconds until the screen goes dark.
+
+A restart asked for this way is not counted against an app that has not proven itself yet. A restart with the volume
+button in the first minutes after installing is.
 
 ## Status and logs
 

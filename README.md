@@ -38,7 +38,7 @@ head unit itself and appears under **Vehicle information > Dashboard**.
 | Tyre pressure and temperature, per wheel | tyre pressure module (RDC), read only | read with Tool32; reading through the head unit not verified; 1 bar is subtracted assuming absolute pressure |
 
 More engine values (boost, engine speed, torque, rail and oil pressure, speed and others), psi and miles can be placed
-with the editor. They need an app built from the current sources, and none has been read on a car yet
+with the editor. They need release v1.3.0 or later, and none has been read on a car yet
 ([docs/DIDS.md](docs/DIDS.md)).
 
 The layout-driven version in this repository has been tested on a PC and in an emulator. It has **not yet been driven in
@@ -55,13 +55,14 @@ Behaviour:
 
 **Another car?** [How to read the tyre pressure sensor IDs](docs/TYRE-SENSORS.md) from different tyre and brake
 control units, and [`extra-ids.cfg`](apps/car-f10/extra-ids.cfg), a list of extra identifiers read when the app is
-built (not in the ready-made package yet).
+built (the ready-made package has them from v1.2.0).
 
 ## Layout editor
 
 Drag the values where you want them, add free texts, pick colours and thresholds. From v1.1.0 the ready-made package has the editor
 in it: arrange, save, **Use a saved layout...**, **Install**. No build is needed. See [docs/EDITOR.md](docs/EDITOR.md).
 From v1.2.0 it can also put [another car](docs/CARS.md) in the background, with its open doors and lights.
+From v1.3.0 there is also right-hand drive, UK units and the split screen, and the installer has a **Restart iDrive** button.
 
 ## Getting started
 
@@ -93,7 +94,8 @@ python tests\run_tests.py
   functions.
 - The installer writes to one folder on the head unit, `/var/opt/hmi/data/rw/Plugins/CarF10/`, after checking the car
   and taking a backup. A startup guard disables the app if iDrive does not come up cleanly with it.
-- **Never run `shutdown` on the head unit.** It can stay stuck until the battery is disconnected. To restart, hold the
+- **Never run `shutdown` on the head unit.** It can stay stuck until the battery is disconnected. To restart, use
+  **Restart iDrive** in the installer (a diagnostic reset, [docs/INSTALL.md](docs/INSTALL.md#restart-idrive)) or hold the
   volume button for about 30 seconds.
 - Diagnostic captures (ISTA, Wireshark) contain your VIN. Do not attach them to issues.
 

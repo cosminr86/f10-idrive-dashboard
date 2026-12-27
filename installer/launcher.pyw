@@ -83,7 +83,8 @@ class Window:
         row.pack(anchor="w", pady=4)
         self.buttons = {}
         for action, title in (("check", "1. Check the car"), ("install", "2. Install"),
-                              ("status", "3. Status and logs"), ("uninstall", "Uninstall")):
+                              ("status", "3. Status and logs"), ("uninstall", "Uninstall"),
+                              ("restart", "Restart iDrive")):
             button = ttk.Button(row, text=title, command=lambda a=action: self.start(a))
             button.pack(side="left", padx=(0, 8))
             self.buttons[action] = button

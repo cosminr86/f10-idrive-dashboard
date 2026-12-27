@@ -18,7 +18,10 @@ The car pictures in `apps/car-f10/panel/` were generated with AI image tools and
 - `platform/sport-page/page.cpp`, `platform/sport-page/screen.hpp`: a hook `Screen::press()` for the toolbar button.
 - `tools/build/idrive_page.py`: the image archive limit can be given by the app.
 
-Only `platform/`, part of `tools/build/` and the license texts were taken from that repository. The notices below are
+`installer/headunit_restart.py` is a port to Python of its `manager/src/nbt/restart.js` (Copyright (C) 2026 Kamil Bugla,
+`GPL-3.0-only`), which follows the reboot of JayJay3071's installer.
+
+Apart from that, only `platform/`, part of `tools/build/` and the license texts were taken from that repository. The notices below are
 its own; only the reference to its preview pictures was reworded, and some files they mention are not part of this repository.
 
 ---

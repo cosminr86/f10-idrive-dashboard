@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Install / remove the F10 Dashboard app on a BMW NBT head unit over ENET (SSH).
 
-usage: python installer/dashboard.py {check,backup,install,status,uninstall} [--ip ADDRESS] [--port N] [--user NAME]
+usage: python installer/dashboard.py {check,backup,install,status,restart,uninstall} [--ip ADDRESS] [--port N] [--user NAME]
 
 It writes to one place on the car only: /var/opt/hmi/data/rw/Plugins/CarF10/ (plus a marker in /fs/ram3).
 The write steps follow the Apps Manager of myNBT-iD4-Apps: a .tmp file, read it back, mv; `armed` comes last.
@@ -18,6 +18,8 @@ import sys
 from pathlib import Path
 
 import paramiko
+
+import headunit_restart
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME, TITLE, ETCH_ID, PREFIX = "CarF10", "Dashboard", "233", "car-f10"
@@ -351,10 +353,52 @@ def install(car, assume):
     print("""  [ok] activated
 
 Now:
-  1. Restart iDrive: hold the volume button for about 30 seconds, until the screen goes dark.
+  1. Restart iDrive: press 'Restart iDrive', or hold the volume button for about 30 seconds until the screen goes dark.
   2. Leave it on for at least 5 minutes. Do NOT restart it during that time, or the app disables itself.
   3. Open Vehicle information > Dashboard (or the name you set in the editor).
   4. Check the reverse camera and PDC before you drive off.""")
+
+
+def forgive_start(car):
+    """a restart the person asks for is no failed start, also before a newly installed app has proven itself. Takes
+    away the marks the startup guard would read as a failure and returns their names, to put back if nothing restarts.
+    A mark left by an earlier start has already disabled the app, and then everything stays as it is"""
+    if not car.test("-d", HOME) or car.test("-e", f"{HOME}/disabled"):
+        return []
+    marks = []
+    if car.test("-f", f"{HOME}/attempt") and car.test("-f", PAGE_LOG):
+        _, log = car.run(f"cat {q(PAGE_LOG)}")
+        if b"load: attempt recorded" in log:
+            marks.append("attempt")
+    if car.test("-f", f"{HOME}/active") and not car.test("-e", f"{HOME}/displayed"):
+        marks.append("active")
+    for name in marks:
+        car.remove(name)
+    return marks
+
+
+def restart(car, assume):
+    print("\n--- Restart")
+    local = car.client.get_transport().sock.getsockname()[0]
+    if not confirm("Restart the head unit now? Only with the car standing still: the screen, the sound, the camera and "
+                   "the parking display are gone for about a minute.", assume):
+        raise Stop("Cancelled. Nothing was restarted.")
+    by_hand = "Hold the volume button about 30 seconds instead."
+    found = headunit_restart.gateways(local)
+    if not found:
+        raise Stop("The car's gateway did not answer, so nothing was restarted. " + by_hand)
+    if len(found) > 1:
+        raise Stop("More than one car answered on this network, so nothing was restarted.")
+    marks = forgive_start(car)
+    try:
+        headunit_restart.reset(found[0], local)
+    except headunit_restart.Refused as e:
+        for name in marks:
+            car.write(name, b"1\n")
+        raise Stop(f"{e}\nNothing was restarted. {by_hand}")
+    except headunit_restart.Unconfirmed as e:
+        raise Stop(f"{e}\nIf the screen does not go dark within a minute, hold the volume button about 30 seconds.")
+    print("  [ok] the head unit accepted the reset and is restarting.")
 
 
 def status(car):
@@ -425,7 +469,7 @@ def uninstall(car, assume):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("action", choices=["check", "backup", "install", "status", "uninstall"])
+    p.add_argument("action", choices=["check", "backup", "install", "status", "restart", "uninstall"])
     p.add_argument("--ip", default="169.254.199.99")
     p.add_argument("--port", type=int, help="by default 22 is tried, then 31")
     p.add_argument("--user", default="root")
@@ -442,6 +486,8 @@ def main(argv=None):
             install(car, False)
         elif a.action == "status":
             status(car)
+        elif a.action == "restart":
+            restart(car, False)
         else:
             uninstall(car, False)
     except Stop as e:
